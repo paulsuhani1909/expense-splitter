@@ -1,0 +1,27 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: expense-splitter
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/splitter}
+    username: ${DB_USER:splitter}
+    password: ${DB_PASSWORD:splitter}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  jwt:
+    # Must be at least 32 characters. Override with the JWT_SECRET environment variable in any real deployment.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    access-ttl-minutes: 15
+    refresh-ttl-days: 7
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
