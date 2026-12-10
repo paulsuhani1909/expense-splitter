@@ -2,9 +2,11 @@
 
 Splitwise-style backend for roommates and trip groups. Spring Boot 3.4, Java 21, PostgreSQL, Flyway, JWT.
 
-**Status: week 1.** Done: project setup, Flyway schema (all six tables plus audit log), signup / login / refresh with JWT,
-profile endpoints (including UPI id), global error handling, Swagger UI, integration tests.
-Next (week 2): groups, members, expenses and splits.
+**Status: week 2.** Done: project setup, Flyway schema, signup / login / refresh with JWT, profile endpoints,
+global error handling, Swagger UI; groups and membership (admin/member roles); expenses with EQUAL, EXACT and
+PERCENTAGE splits (paise-exact, never a floating remainder); per-group balances; idempotency keys on expense
+creation; payer-or-admin permission checks.
+Next (week 3): debt simplification, settlements, UPI deep links.
 
 ## Run it
 
@@ -26,6 +28,22 @@ curl -s -X POST localhost:8080/api/v1/auth/signup -H 'Content-Type: application/
   -d '{"name":"Asha","email":"asha@example.com","password":"password123"}'
 
 curl -s localhost:8080/api/v1/users/me -H "Authorization: Bearer <accessToken>"
+
+# Create a group (you become its admin)
+curl -s -X POST localhost:8080/api/v1/groups -H "Authorization: Bearer <accessToken>" \
+  -H 'Content-Type: application/json' -d '{"name":"Flat 4B"}'
+
+# Add a member by email (must already have an account)
+curl -s -X POST localhost:8080/api/v1/groups/<groupId>/members -H "Authorization: Bearer <accessToken>" \
+  -H 'Content-Type: application/json' -d '{"email":"ben@example.com"}'
+
+# Add an expense, split equally between two user ids
+curl -s -X POST localhost:8080/api/v1/groups/<groupId>/expenses -H "Authorization: Bearer <accessToken>" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: some-unique-string' \
+  -d '{"amountPaise":1000,"description":"Groceries","splitType":"EQUAL","expenseDate":"2026-12-10","participantUserIds":[1,2]}'
+
+# See who owes what
+curl -s localhost:8080/api/v1/groups/<groupId>/balances -H "Authorization: Bearer <accessToken>"
 ```
 
 ## Design decisions
@@ -35,7 +53,10 @@ curl -s localhost:8080/api/v1/users/me -H "Authorization: Bearer <accessToken>"
 - **Same error for unknown email and wrong password** on login, so the API does not reveal which emails have accounts.
 - **One error shape** for every failure: `{timestamp, status, code, message, fieldErrors?}`.
 - **Flyway owns the schema**; Hibernate only validates it (`ddl-auto: validate`).
-- **Idempotency keys** are in the schema now (unique per group) and will be enforced on expense and settlement creation in weeks 2 and 3.
+- **Idempotency keys**: send an `Idempotency-Key` header on expense creation; a retried request with the same key returns the original expense instead of creating a duplicate (also safe against two near-simultaneous requests racing each other, via the unique DB constraint).
+- **Split math (`SplitCalculator`)** is pure and unit-tested on its own: EQUAL hands leftover paise to the first participants; EXACT requires shares to sum exactly to the amount; PERCENTAGE uses the largest-remainder method so rounding never loses or invents a paisa.
+- **Who can edit an expense**: only the person who paid for it, or a group admin. Anyone else gets a 403.
+- **Removing a member** is blocked while their net balance in the group is non-zero, so a half-settled roommate can't quietly disappear from the ledger.
 
 ## Known gaps (planned)
 
