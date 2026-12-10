@@ -2,15 +2,12 @@ package com.splitter.expense;
 
 import com.splitter.common.BadRequestException;
 import com.splitter.common.NotFoundException;
-import com.splitter.expense.ExpenseDtos.BalanceView;
 import com.splitter.expense.ExpenseDtos.CreateExpenseRequest;
 import com.splitter.expense.ExpenseDtos.ExpenseView;
 import com.splitter.expense.ExpenseDtos.PageView;
 import com.splitter.expense.ExpenseDtos.SplitView;
 import com.splitter.expense.ExpenseDtos.UpdateExpenseRequest;
 import com.splitter.group.ExpenseAccessSupport;
-import com.splitter.user.User;
-import com.splitter.user.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,14 +23,12 @@ public class ExpenseService {
 
     private final ExpenseRepository expenses;
     private final ExpenseSplitRepository splits;
-    private final UserRepository users;
     private final ExpenseAccessSupport access;
 
-    public ExpenseService(ExpenseRepository expenses, ExpenseSplitRepository splits, UserRepository users,
+    public ExpenseService(ExpenseRepository expenses, ExpenseSplitRepository splits,
                            ExpenseAccessSupport access) {
         this.expenses = expenses;
         this.splits = splits;
-        this.users = users;
         this.access = access;
     }
 
@@ -103,19 +98,6 @@ public class ExpenseService {
         access.requireEditor(expense.getGroupId(), requesterId, expense.getPaidBy());
         splits.deleteByExpenseId(expenseId);
         expenses.delete(expense);
-    }
-
-    @Transactional(readOnly = true)
-    public List<BalanceView> balances(Long groupId, Long requesterId) {
-        access.requireMember(groupId, requesterId);
-        return access.memberUserIds(groupId).stream()
-                .map(userId -> {
-                    User u = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found"));
-                    long paid = expenses.sumPaidByUserInGroup(groupId, userId);
-                    long owed = splits.sumSharesForUserInGroup(groupId, userId);
-                    return new BalanceView(userId, u.getName(), paid - owed);
-                })
-                .toList();
     }
 
     private Map<Long, Long> computeShares(long amountPaise, SplitType type, List<Long> participants,

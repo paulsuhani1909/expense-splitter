@@ -59,9 +59,6 @@ public final class ExpenseDtos {
     public record PageView<T>(List<T> items, int page, int size, long totalElements, int totalPages) {
     }
 
-    public record BalanceView(Long userId, String name, long netBalancePaise) {
-    }
-
     public static Map<Long, Long> toExactMap(List<ShareInput> shares) {
         return shares.stream().collect(java.util.stream.Collectors.toMap(
                 ShareInput::userId, ShareInput::amountPaise, Long::sum, java.util.LinkedHashMap::new));

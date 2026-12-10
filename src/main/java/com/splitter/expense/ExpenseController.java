@@ -1,6 +1,5 @@
 package com.splitter.expense;
 
-import com.splitter.expense.ExpenseDtos.BalanceView;
 import com.splitter.expense.ExpenseDtos.CreateExpenseRequest;
 import com.splitter.expense.ExpenseDtos.ExpenseView;
 import com.splitter.expense.ExpenseDtos.PageView;
@@ -19,8 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -45,11 +42,6 @@ public class ExpenseController {
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "20") int size) {
         return service.list(groupId, userId, page, Math.min(size, 100));
-    }
-
-    @GetMapping("/groups/{groupId}/balances")
-    public List<BalanceView> balances(@AuthenticationPrincipal Long userId, @PathVariable Long groupId) {
-        return service.balances(groupId, userId);
     }
 
     @PutMapping("/expenses/{expenseId}")
