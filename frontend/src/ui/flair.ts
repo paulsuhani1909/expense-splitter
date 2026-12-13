@@ -11,7 +11,7 @@ export function initialOf(name: string): string {
 }
 
 const EMOJI_RULES: Array<[RegExp, string]> = [
-  [/grocer|vegetable|fruit|milk|kirana|bigbasket|blinkit|zepto/i, '🛒'],
+  [/grocer|vegetable|fruit|milk|egg|bread|kirana|bigbasket|blinkit|zepto/i, '🛒'],
   [/pizza|burger|dinner|lunch|breakfast|food|swiggy|zomato|biryani|snack|cafe|chai|coffee/i, '🍕'],
   [/rent|flat|house|deposit/i, '🏠'],
   [/wifi|wi-fi|internet|broadband|recharge|jio|airtel/i, '📶'],

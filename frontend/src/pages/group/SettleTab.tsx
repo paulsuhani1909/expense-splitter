@@ -20,6 +20,12 @@ export function SettleTab({ groupId, group, me }: { groupId: number; group: Grou
   const [formError, setFormError] = useState<string | null>(null);
   const [linkBySettlement, setLinkBySettlement] = useState<Record<number, string>>({});
 
+  const pendingToSelected =
+    toUserId !== '' &&
+    (settlements.data?.find(
+      (x) => x.status === 'PENDING' && x.fromUserId === me?.id && x.toUserId === toUserId,
+    ) ?? null);
+
   const others = group.members.filter((m) => m.userId !== me?.id);
   const memberName = (userId: number) => group.members.find((m) => m.userId === userId)?.name ?? '…';
 
@@ -33,6 +39,10 @@ export function SettleTab({ groupId, group, me }: { groupId: number; group: Grou
     }
     if (toUserId === '') {
       setFormError('Pick who you paid');
+      return;
+    }
+    if (pendingToSelected) {
+      setFormError('You already have a payment waiting for confirmation. Wait for them to confirm it first.');
       return;
     }
     createSettlement.mutate(
@@ -81,9 +91,15 @@ export function SettleTab({ groupId, group, me }: { groupId: number; group: Grou
               onChange={(e) => setAmount(e.target.value)}
             />
           </div>
+          {pendingToSelected && (
+            <p className="muted" style={{ marginBottom: 12 }}>
+              You already recorded {paiseToRupeeString(pendingToSelected.amountPaise)} to {memberName(Number(toUserId))}.
+              Wait for them to confirm it before recording another.
+            </p>
+          )}
           <ErrorText error={createSettlement.error} />
           {formError && <p className="error-text">{formError}</p>}
-          <button className="btn" type="submit" disabled={createSettlement.isPending}>
+          <button className="btn" type="submit" disabled={createSettlement.isPending || !!pendingToSelected}>
             {createSettlement.isPending ? 'Saving…' : 'Record payment'}
           </button>
         </form>

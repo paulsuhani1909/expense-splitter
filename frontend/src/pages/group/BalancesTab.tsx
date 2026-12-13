@@ -1,4 +1,4 @@
-import { useBalances, useCreateSettlement, useSimplify } from '../../api/hooks';
+import { useBalances, useCreateSettlement, useSettlements, useSimplify } from '../../api/hooks';
 import { paiseToRupeeString } from '../../api/money';
 import type { User } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
@@ -13,6 +13,13 @@ export function BalancesTab({ groupId, me }: { groupId: number; me?: User }) {
   const balances = useBalances(groupId);
   const simplify = useSimplify(groupId);
   const createSettlement = useCreateSettlement(groupId);
+  const settlements = useSettlements(groupId);
+
+  // A payment you already recorded to someone but they haven't confirmed yet.
+  const hasPendingTo = (toUserId: number) =>
+    settlements.data?.some(
+      (x) => x.status === 'PENDING' && x.fromUserId === me?.id && x.toUserId === toUserId,
+    ) ?? false;
 
   return (
     <div>
@@ -46,7 +53,7 @@ export function BalancesTab({ groupId, me }: { groupId: number; me?: User }) {
           <p className="muted">Everyone is settled up. Nice! 🎉</p>
         )}
         {simplify.data?.payments.map((p, i) => (
-          <div key={i} className="list-item">
+          <div key={i} className="list-item" style={{ flexWrap: 'wrap' }}>
             <span className="row-main">
               <Avatar id={p.fromUserId} name={p.fromName} size={32} />
               <span>
@@ -55,17 +62,20 @@ export function BalancesTab({ groupId, me }: { groupId: number; me?: User }) {
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="amount">{paiseToRupeeString(p.amountPaise)}</span>
-              {p.fromUserId === me?.id && (
-                <button
-                  className="link-button"
-                  disabled={createSettlement.isPending}
-                  onClick={() =>
-                    createSettlement.mutate({ toUserId: p.toUserId, amountPaise: p.amountPaise })
-                  }
-                >
-                  Record
-                </button>
-              )}
+              {p.fromUserId === me?.id &&
+                (hasPendingTo(p.toUserId) ? (
+                  <span className="muted">Waiting for {p.toName} to confirm</span>
+                ) : (
+                  <button
+                    className="link-button"
+                    disabled={createSettlement.isPending}
+                    onClick={() =>
+                      createSettlement.mutate({ toUserId: p.toUserId, amountPaise: p.amountPaise })
+                    }
+                  >
+                    {createSettlement.isPending ? 'Saving…' : 'Record'}
+                  </button>
+                ))}
             </span>
           </div>
         ))}

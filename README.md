@@ -1,28 +1,82 @@
-# Expense Splitter API
+# Splitter
 
-Splitwise-style backend for roommates and trip groups. Spring Boot 3.4, Java 21, PostgreSQL, Flyway, JWT.
+[![CI](https://github.com/paulsuhani1909/expense-splitter/actions/workflows/ci.yml/badge.svg)](https://github.com/paulsuhani1909/expense-splitter/actions/workflows/ci.yml)
 
-**Status: week 3.** Done: project setup, Flyway schema, signup / login / refresh with JWT, profile endpoints,
-global error handling, Swagger UI; groups and membership (admin/member roles); expenses with EQUAL, EXACT and
-PERCENTAGE splits (paise-exact, never a floating remainder); per-group balances (now including settlements);
-idempotency keys on expense and settlement creation; payer-or-admin permission checks; debt simplification;
-settlements with a pessimistic-lock confirm step; UPI deep links.
-Next (week 4): the React frontend.
+A Splitwise-style app for roommates and trip groups, built around how Indians actually settle up: **UPI**.
+Add shared expenses, split them equally, by exact amount or by percentage, see who owes whom, and settle
+with a tap-to-pay UPI link.
+
+<p>
+  <img src="docs/screenshots/expenses.png" width="230" alt="Group page with balance banner and expenses">
+  <img src="docs/screenshots/balances.png" width="230" alt="Who owes what, with suggested payments">
+  <img src="docs/screenshots/add-expense.png" width="230" alt="Add expense form with split options">
+</p>
+
+## What it does
+
+- Sign up and log in (JWT access and refresh tokens, bcrypt password hashing)
+- Create groups, add roommates by email, admin and member roles
+- Add expenses with three split types: **equal**, **exact amounts**, **percentages**
+- Live balances per person, plus a **simplified list of payments** that settles everyone up
+- Record a payment; the **recipient confirms** it before any balance changes
+- Generate a **UPI deep link** (`upi://pay?...`) so the payer can open GPay / PhonePe prefilled
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["React + TypeScript<br/>(Vite, TanStack Query)"]
+  end
+  subgraph Server
+    API["Spring Boot 3 REST API<br/>JWT auth, validation"]
+    DB[("PostgreSQL 16<br/>Flyway migrations")]
+  end
+  UI -- "JSON over HTTPS + Bearer token" --> API
+  API -- "JPA / Hibernate" --> DB
+```
+
+Backend packages: `auth` (JWT, security), `group` (groups and membership), `expense` (expenses and split math),
+`settlement` (balances, debt simplification, settlements, UPI links). Dependencies only point one way
+(`settlement` → `expense` → `group`), so there are no circular dependencies.
+
+| Layer | Tech |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, React Router, TanStack Query |
+| Backend | Java 21, Spring Boot 3.4, Spring Security, Spring Data JPA |
+| Database | PostgreSQL 16, Flyway migrations |
+| Testing | JUnit 5, MockMvc integration tests, H2 in PostgreSQL mode |
+| Delivery | Docker (multi-stage builds), Docker Compose, GitHub Actions CI |
 
 ## Run it
+
+**Whole stack in containers** (needs Docker only):
+
+```bash
+docker compose --profile full up --build
+```
+
+Open http://localhost:3000. The API is on http://localhost:8080 and Swagger UI on http://localhost:8080/swagger-ui.html.
+
+**Development mode** (hot reload):
 
 ```bash
 docker compose up -d            # PostgreSQL on localhost:5432
 mvn spring-boot:run             # API on http://localhost:8080
+
+cd frontend
+npm install
+npm run dev                     # UI on http://localhost:5173
 ```
 
-- Swagger UI: http://localhost:8080/swagger-ui.html
-- Run the tests: `mvn test` (uses in-memory H2 in PostgreSQL mode, no Docker needed)
+**Tests:** `mvn test` runs the backend suite (34 tests, in-memory H2, no Docker needed).
+`cd frontend && npm run build` type-checks and builds the frontend. CI runs both on every push.
 
-Environment variables (all have local defaults): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ characters), `PORT`.
-Always set `JWT_SECRET` in any deployed environment.
+Environment variables (all have local defaults): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ characters),
+`CORS_ALLOWED_ORIGINS` (comma-separated origins allowed to call the API from a browser), `PORT`.
+Always set `JWT_SECRET` in any deployed environment. The frontend reads `VITE_API_BASE_URL` at build time.
 
-## Try it
+## API quick tour
 
 ```bash
 curl -s -X POST localhost:8080/api/v1/auth/signup -H 'Content-Type: application/json' \
@@ -74,9 +128,12 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 - **Debt simplification (`DebtSimplifier`)** is a greedy algorithm: repeatedly match whoever is owed the most against whoever owes the most. A group of *n* people needs at most *n* − 1 payments this way. It is simple and fast, but not always the mathematically minimal number of payments — true minimality is an NP-hard subset-sum problem — and the README says so rather than overclaiming.
 - **Settlements are two-step on purpose**: the payer records a settlement (`PENDING`), and only the *recipient* confirming it (`CONFIRMED`) actually changes anyone's balance. This stops someone from wiping their own debt by just claiming they paid.
 - **Confirming a settlement takes a pessimistic row lock** (`SELECT ... FOR UPDATE` via `@Lock(PESSIMISTIC_WRITE)`), so two near-simultaneous confirm requests can't both apply — and confirming an already-confirmed settlement is a harmless no-op, not an error, which makes retries safe.
-- **Balances now include confirmed settlements**: `netBalance = paid − owed + settlementsPaid − settlementsReceived`, all computed in one place (`BalanceService`) so expenses, balances, member-removal checks and debt simplification can never disagree with each other.
+- **Balances include confirmed settlements**: `netBalance = paid − owed + settlementsPaid − settlementsReceived`, all computed in one place (`BalanceService`) so expenses, balances, member-removal checks and debt simplification can never disagree with each other.
 
-## Known gaps (planned)
+## Known gaps
 
-- No login rate limiting yet (add Bucket4j or a gateway rule in week 5).
-- Refresh tokens are not revocable yet (add a token table if you need logout-everywhere).
+- No login rate limiting yet.
+- Refresh tokens are not revocable (no "log out everywhere").
+- The frontend keeps tokens in `localStorage`, which is simple but readable by any script on the page; httpOnly cookies would be stronger.
+- The app generates UPI links but cannot verify that a payment really happened, which is why the recipient has to confirm it.
+- The frontend has no automated tests yet; it is type-checked and was exercised end to end in a real browser by hand.

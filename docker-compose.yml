@@ -1,3 +1,12 @@
+# Two ways to run this project:
+#
+#   Development (database only; run backend with mvn and frontend with npm):
+#     docker compose up -d
+#
+#   Whole stack in containers (database + backend + frontend):
+#     docker compose --profile full up --build
+#     then open http://localhost:3000
+#
 services:
   db:
     image: postgres:16
@@ -14,6 +23,34 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    profiles: ["full"]
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/splitter
+      DB_USER: splitter
+      DB_PASSWORD: splitter
+      # Must be 32+ characters. Override with JWT_SECRET in your shell for anything real.
+      JWT_SECRET: ${JWT_SECRET:-compose-local-secret-change-me-0123456789abcdef}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+    ports:
+      - "8080:8080"
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ./frontend
+      args:
+        # The browser (not the container) calls the API, so this is a host address.
+        VITE_API_BASE_URL: http://localhost:8080/api/v1
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
 
 volumes:
   pgdata:
