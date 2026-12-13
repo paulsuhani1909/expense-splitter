@@ -1,0 +1,212 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch } from './client';
+import { setTokens } from './tokenStore';
+import type {
+  AuthResponse,
+  BalanceView,
+  ExpenseView,
+  GroupSummary,
+  GroupView,
+  PageView,
+  SettlementView,
+  SimplifyResult,
+  SplitType,
+  UpiLinkView,
+  User,
+} from './types';
+
+function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+// ---- Auth ----
+
+export function useSignup() {
+  return useMutation({
+    mutationFn: (body: { name: string; email: string; password: string }) =>
+      apiFetch<AuthResponse>('/auth/signup', { method: 'POST', body }),
+    onSuccess: (data) => setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken }),
+  });
+}
+
+export function useLogin() {
+  return useMutation({
+    mutationFn: (body: { email: string; password: string }) =>
+      apiFetch<AuthResponse>('/auth/login', { method: 'POST', body }),
+    onSuccess: (data) => setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken }),
+  });
+}
+
+export function useMe(enabled: boolean) {
+  return useQuery({
+    queryKey: ['me'],
+    queryFn: () => apiFetch<User>('/users/me'),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useUpdateProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name?: string; upiId?: string }) =>
+      apiFetch<User>('/users/me', { method: 'PATCH', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
+  });
+}
+
+// ---- Groups ----
+
+export function useGroups(enabled: boolean) {
+  return useQuery({
+    queryKey: ['groups'],
+    queryFn: () => apiFetch<GroupSummary[]>('/groups'),
+    enabled,
+  });
+}
+
+export function useGroup(groupId: number) {
+  return useQuery({
+    queryKey: ['groups', groupId],
+    queryFn: () => apiFetch<GroupView>(`/groups/${groupId}`),
+  });
+}
+
+export function useCreateGroup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string }) => apiFetch<GroupView>('/groups', { method: 'POST', body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['groups'] }),
+  });
+}
+
+export function useAddMember(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string }) =>
+      apiFetch<GroupView>(`/groups/${groupId}/members`, { method: 'POST', body }),
+    onSuccess: (data) => {
+      qc.setQueryData(['groups', groupId], data);
+      qc.invalidateQueries({ queryKey: ['groups'] });
+    },
+  });
+}
+
+export function useRemoveMember(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (memberUserId: number) =>
+      apiFetch<void>(`/groups/${groupId}/members/${memberUserId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['groups', groupId] });
+      qc.invalidateQueries({ queryKey: ['groups'] });
+    },
+  });
+}
+
+// ---- Expenses ----
+
+export function useExpenses(groupId: number, page: number) {
+  return useQuery({
+    queryKey: ['groups', groupId, 'expenses', page],
+    queryFn: () => apiFetch<PageView<ExpenseView>>(`/groups/${groupId}/expenses?page=${page}&size=20`),
+  });
+}
+
+export interface CreateExpenseInput {
+  amountPaise: number;
+  description: string;
+  splitType: SplitType;
+  expenseDate: string;
+  paidBy?: number;
+  participantUserIds?: number[];
+  exactShares?: { userId: number; amountPaise: number }[];
+  percentageShares?: { userId: number; percentage: number }[];
+}
+
+export function useCreateExpense(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateExpenseInput) =>
+      apiFetch<ExpenseView>(`/groups/${groupId}/expenses`, {
+        method: 'POST',
+        body,
+        idempotencyKey: newIdempotencyKey(),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'expenses'] });
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'balances'] });
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'simplify'] });
+    },
+  });
+}
+
+export function useDeleteExpense(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (expenseId: number) => apiFetch<void>(`/expenses/${expenseId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'expenses'] });
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'balances'] });
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'simplify'] });
+    },
+  });
+}
+
+// ---- Balances & simplification ----
+
+export function useBalances(groupId: number) {
+  return useQuery({
+    queryKey: ['groups', groupId, 'balances'],
+    queryFn: () => apiFetch<BalanceView[]>(`/groups/${groupId}/balances`),
+  });
+}
+
+export function useSimplify(groupId: number) {
+  return useQuery({
+    queryKey: ['groups', groupId, 'simplify'],
+    queryFn: () => apiFetch<SimplifyResult>(`/groups/${groupId}/simplify`),
+  });
+}
+
+// ---- Settlements ----
+
+export function useSettlements(groupId: number) {
+  return useQuery({
+    queryKey: ['groups', groupId, 'settlements'],
+    queryFn: () => apiFetch<SettlementView[]>(`/groups/${groupId}/settlements`),
+  });
+}
+
+export function useCreateSettlement(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { toUserId: number; amountPaise: number }) =>
+      apiFetch<SettlementView>(`/groups/${groupId}/settlements`, {
+        method: 'POST',
+        body,
+        idempotencyKey: newIdempotencyKey(),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['groups', groupId, 'settlements'] }),
+  });
+}
+
+export function useConfirmSettlement(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (settlementId: number) =>
+      apiFetch<SettlementView>(`/settlements/${settlementId}/confirm`, { method: 'POST' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'settlements'] });
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'balances'] });
+      qc.invalidateQueries({ queryKey: ['groups', groupId, 'simplify'] });
+    },
+  });
+}
+
+export function useUpiLink() {
+  return useMutation({
+    mutationFn: (settlementId: number) =>
+      apiFetch<UpiLinkView>(`/settlements/${settlementId}/upi-link`),
+  });
+}
