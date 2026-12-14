@@ -8,6 +8,11 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/splitter}
     username: ${DB_USER:splitter}
     password: ${DB_PASSWORD:splitter}
+    hikari:
+      # Small pool: free hosting has little memory, and free Postgres hosts
+      # (e.g. Neon) close idle connections, so recycle them before that happens.
+      maximum-pool-size: 5
+      max-lifetime: 240000
   jpa:
     open-in-view: false
     hibernate:
