@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/paulsuhani1909/expense-splitter/actions/workflows/ci.yml/badge.svg)](https://github.com/paulsuhani1909/expense-splitter/actions/workflows/ci.yml)
 
+**Live demo:** https://expense-splitter-delta-rosy.vercel.app
+
+> Hosted on free tiers (Vercel, Render, Neon). If the app has been idle, the first request can take about a minute while the server wakes up.
+
 A Splitwise-style app for roommates and trip groups, built around how Indians actually settle up: **UPI**.
 Add shared expenses, split them equally, by exact amount or by percentage, see who owes whom, and settle
 with a tap-to-pay UPI link.
