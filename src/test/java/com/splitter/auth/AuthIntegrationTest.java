@@ -78,6 +78,36 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void repeatedWrongPasswordsLockLoginEvenForTheRightPassword() throws Exception {
+        signup("Fay", "fay@example.com", "password123");
+        String wrong = """
+                {"email":"fay@example.com","password":"wrong-password"}""";
+
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(wrong))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // Sixth attempt is refused, and so is the correct password while locked.
+        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(wrong))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().exists("Retry-After"));
+        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"fay@example.com","password":"password123"}"""))
+                .andExpect(status().isTooManyRequests());
+
+        // Other accounts are unaffected.
+        signup("Gus", "gus@example.com", "password123");
+        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"gus@example.com","password":"password123"}"""))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void protectedEndpointNeedsToken() throws Exception {
         mvc.perform(get("/api/v1/users/me"))
                 .andExpect(status().isUnauthorized())
