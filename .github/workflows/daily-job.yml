@@ -1,0 +1,38 @@
+name: Daily job
+
+# Calls the live server once a day to (1) add any repeating expenses that are due and
+# (2) send reminder and monthly-summary emails. The server sleeps when idle on the free plan,
+# so it can't run its own timer; this wakes it up instead.
+on:
+  schedule:
+    # 03:30 UTC = 09:00 in India. GitHub may start scheduled runs a few minutes late.
+    - cron: '30 3 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call the daily job endpoint
+        env:
+          JOB_TOKEN: ${{ secrets.JOB_TOKEN }}
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$JOB_TOKEN" ]; then
+            echo "JOB_TOKEN secret is not set. Add it in the repository settings under Secrets and variables > Actions."
+            exit 1
+          fi
+          URL="${API_URL:-https://expense-splitter-2q19.onrender.com}/api/v1/internal/jobs/daily"
+          # A sleeping free server can take a minute or two to wake, so retry for a while.
+          for attempt in 1 2 3 4 5 6; do
+            echo "Attempt $attempt"
+            code=$(curl -sS -o response.txt -w '%{http_code}' --max-time 150 -X POST -H "X-Job-Token: $JOB_TOKEN" "$URL" || echo 000)
+            echo "HTTP $code"
+            cat response.txt 2>/dev/null; echo
+            if [ "$code" = "200" ]; then exit 0; fi
+            # 401/404 mean a wrong or missing token on the server: retrying will not help.
+            if [ "$code" = "401" ] || [ "$code" = "404" ]; then exit 1; fi
+            sleep 20
+          done
+          exit 1

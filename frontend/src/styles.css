@@ -420,3 +420,20 @@ input[type='checkbox'] {
 .empty-state .lead { font-family: var(--font-display); font-weight: 700; font-size: 19px; color: var(--ink); }
 
 .login-card .auth-tabs { background: #fff; box-shadow: var(--shadow); }
+
+/* ---------- Insights ---------- */
+
+.month-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.month-picker .btn { width: auto; min-width: 44px; }
+.big-amount { font-size: 32px; margin: 4px 0; }
+.section-title { margin: 0 0 12px; font-size: 16px; }
+.category-row { margin-bottom: 14px; }
+.category-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.bar-track { height: 8px; border-radius: 999px; background: #ece8fa; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; background: var(--accent, #7a6ee0); }

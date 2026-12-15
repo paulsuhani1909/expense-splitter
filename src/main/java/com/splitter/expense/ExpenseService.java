@@ -24,12 +24,14 @@ public class ExpenseService {
     private final ExpenseRepository expenses;
     private final ExpenseSplitRepository splits;
     private final ExpenseAccessSupport access;
+    private final ReceiptRepository receipts;
 
     public ExpenseService(ExpenseRepository expenses, ExpenseSplitRepository splits,
-                           ExpenseAccessSupport access) {
+                           ExpenseAccessSupport access, ReceiptRepository receipts) {
         this.expenses = expenses;
         this.splits = splits;
         this.access = access;
+        this.receipts = receipts;
     }
 
     @Transactional
@@ -64,6 +66,26 @@ public class ExpenseService {
         return toView(expense);
     }
 
+    /**
+     * Creates one occurrence of a recurring bill from shares that were worked out when the rule was made.
+     * The idempotency key (rule id + occurrence number) makes a re-run of the daily job harmless.
+     */
+    @Transactional
+    public ExpenseView createFromRecurring(Long groupId, Long paidBy, long amountPaise, String description,
+                                            SplitType splitType, java.time.LocalDate date,
+                                            Map<Long, Long> shares, String idempotencyKey) {
+        var existing = expenses.findByGroupIdAndIdempotencyKey(groupId, idempotencyKey);
+        if (existing.isPresent()) {
+            return toView(existing.get());
+        }
+        access.requireMember(groupId, paidBy);
+        shares.keySet().forEach(userId -> access.requireMember(groupId, userId));
+        Expense expense = expenses.save(
+                new Expense(groupId, paidBy, amountPaise, description, splitType, date, idempotencyKey));
+        saveSplits(expense.getId(), shares);
+        return toView(expense);
+    }
+
     @Transactional(readOnly = true)
     public PageView<ExpenseView> list(Long groupId, Long requesterId, int page, int size) {
         access.requireMember(groupId, requesterId);
@@ -88,6 +110,7 @@ public class ExpenseService {
         expense.setExpenseDate(req.expenseDate());
 
         splits.deleteByExpenseId(expenseId);
+        splits.flush(); // run the DELETE before the INSERTs, or the unique (expense, user) rule can trip
         saveSplits(expenseId, shares);
         return toView(expense);
     }
@@ -100,7 +123,8 @@ public class ExpenseService {
         expenses.delete(expense);
     }
 
-    private Map<Long, Long> computeShares(long amountPaise, SplitType type, List<Long> participants,
+    /** Turns the three possible ways of describing a split into exact paise per person (and validates them). */
+    public Map<Long, Long> computeShares(long amountPaise, SplitType type, List<Long> participants,
                                            List<ExpenseDtos.ShareInput> exact,
                                            List<ExpenseDtos.PercentageInput> percentages) {
         return switch (type) {
@@ -138,6 +162,7 @@ public class ExpenseService {
                 .map(s -> new SplitView(s.getUserId(), s.getShareAmount()))
                 .toList();
         return new ExpenseView(e.getId(), e.getGroupId(), e.getPaidBy(), e.getAmount(), e.getDescription(),
-                e.getSplitType(), e.getExpenseDate(), e.getCreatedAt(), splitViews);
+                e.getSplitType(), e.getExpenseDate(), e.getCreatedAt(), splitViews,
+                receipts.existsByExpenseId(e.getId()));
     }
 }

@@ -3,6 +3,7 @@ export interface User {
   name: string;
   email: string;
   upiId: string | null;
+  emailReminders: boolean;
 }
 
 export interface AuthResponse {
@@ -51,6 +52,7 @@ export interface ExpenseView {
   expenseDate: string;
   createdAt: string;
   splits: SplitView[];
+  hasReceipt: boolean;
 }
 
 export interface PageView<T> {
@@ -102,4 +104,51 @@ export interface ApiErrorBody {
   code: string;
   message: string;
   fieldErrors?: Record<string, string>;
+}
+
+export type Frequency = 'WEEKLY' | 'MONTHLY';
+
+export interface RecurringView {
+  id: number;
+  groupId: number;
+  paidBy: number;
+  amountPaise: number;
+  description: string;
+  splitType: SplitType;
+  frequency: Frequency;
+  nextDueDate: string;
+  active: boolean;
+  shares: SplitView[];
+}
+
+export interface MemberTotals {
+  userId: number;
+  name: string;
+  paidPaise: number;
+  sharePaise: number;
+}
+
+export interface CategoryTotal {
+  category: string;
+  label: string;
+  totalPaise: number;
+  count: number;
+}
+
+export interface TopExpense {
+  id: number;
+  description: string;
+  amountPaise: number;
+  date: string;
+  paidByName: string;
+}
+
+export interface MonthlySummary {
+  month: string;
+  totalPaise: number;
+  expenseCount: number;
+  previousMonthTotalPaise: number;
+  members: MemberTotals[];
+  categories: CategoryTotal[];
+  topExpenses: TopExpense[];
 }

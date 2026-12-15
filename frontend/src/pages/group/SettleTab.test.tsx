@@ -7,7 +7,7 @@ import { SettleTab } from './SettleTab';
 
 vi.mock('../../api/hooks');
 
-const me: User = { id: 1, name: 'Suhani', email: 'suhani@example.com', upiId: null };
+const me: User = { id: 1, name: 'Suhani', email: 'suhani@example.com', upiId: null, emailReminders: true };
 
 const group: GroupView = {
   id: 1,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDeleteExpense, useExpenses } from '../../api/hooks';
+import { useAttachReceipt, useDeleteExpense, useExpenses, useRemoveReceipt, openReceipt } from '../../api/hooks';
 import { paiseToRupeeString } from '../../api/money';
 import type { GroupView, User } from '../../api/types';
 import { ErrorText } from '../../components/ErrorText';
@@ -10,6 +10,9 @@ export function ExpensesTab({ groupId, group, me }: { groupId: number; group: Gr
   const [page, setPage] = useState(0);
   const expenses = useExpenses(groupId, page);
   const deleteExpense = useDeleteExpense(groupId);
+  const attach = useAttachReceipt(groupId);
+  const removeReceipt = useRemoveReceipt(groupId);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
 
   const memberName = (userId: number) => group.members.find((m) => m.userId === userId)?.name ?? '…';
   const myRole = group.members.find((m) => m.userId === me?.id)?.role;
@@ -49,6 +52,45 @@ export function ExpensesTab({ groupId, group, me }: { groupId: number; group: Gr
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div className="amount">{paiseToRupeeString(e.amountPaise)}</div>
+                {e.hasReceipt && (
+                  <button
+                    className="link-button"
+                    onClick={() => {
+                      setReceiptError(null);
+                      openReceipt(e.id).catch(() => setReceiptError('Could not open the receipt.'));
+                    }}
+                  >
+                    📎 Receipt
+                  </button>
+                )}
+                {!e.hasReceipt && canDelete(e.paidBy) && (
+                  <label className="link-button" style={{ cursor: 'pointer', display: 'block' }}>
+                    Add receipt
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      style={{ display: 'none' }}
+                      onChange={(ev) => {
+                        const file = ev.target.files?.[0];
+                        ev.target.value = '';
+                        if (file) {
+                          setReceiptError(null);
+                          attach.mutate({ expenseId: e.id, file });
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+                {e.hasReceipt && canDelete(e.paidBy) && (
+                  <button
+                    className="link-button"
+                    onClick={() => {
+                      if (confirm('Remove this receipt?')) removeReceipt.mutate(e.id);
+                    }}
+                  >
+                    Remove receipt
+                  </button>
+                )}
                 {canDelete(e.paidBy) && (
                   <button
                     className="link-button"
@@ -67,6 +109,9 @@ export function ExpensesTab({ groupId, group, me }: { groupId: number; group: Gr
       )}
 
       <ErrorText error={deleteExpense.error} />
+      <ErrorText error={attach.error} />
+      <ErrorText error={removeReceipt.error} />
+      {receiptError && <p className="error-text">{receiptError}</p>}
 
       {expenses.data && expenses.data.totalPages > 1 && (
         <div className="row" style={{ marginTop: 12 }}>

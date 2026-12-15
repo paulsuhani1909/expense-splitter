@@ -7,7 +7,7 @@ import { BalancesTab } from './BalancesTab';
 
 vi.mock('../../api/hooks');
 
-const me: User = { id: 1, name: 'Suhani', email: 'suhani@example.com', upiId: null };
+const me: User = { id: 1, name: 'Suhani', email: 'suhani@example.com', upiId: null, emailReminders: true };
 
 const iOweAsha: SimplifiedPaymentView = {
   fromUserId: 1,

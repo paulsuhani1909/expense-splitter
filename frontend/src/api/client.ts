@@ -50,47 +50,73 @@ async function refreshAccessToken(): Promise<boolean> {
 
 interface RequestOptions {
   method?: string;
+  /** A plain object is sent as JSON; a FormData is sent as multipart (the browser sets the boundary). */
   body?: unknown;
   idempotencyKey?: string;
   /** Internal: prevents infinite retry loops after a refresh attempt. */
   _retried?: boolean;
 }
 
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** Sends the request with the login token, retrying once after a token refresh. Returns the raw response. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
   const tokens = getTokens();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {};
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (!isForm) headers['Content-Type'] = 'application/json';
   if (tokens) headers.Authorization = `Bearer ${tokens.accessToken}`;
   if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let body: BodyInit | undefined;
+  if (options.body === undefined) body = undefined;
+  else if (isForm) body = options.body as FormData;
+  else body = JSON.stringify(options.body);
+
+  const res = await fetch(`${BASE_URL}${path}`, { method: options.method ?? 'GET', headers, body });
 
   if (res.status === 401 && tokens && !options._retried) {
     const refreshed = await refreshAccessToken();
     if (refreshed) {
-      return apiFetch<T>(path, { ...options, _retried: true });
+      return send(path, { ...options, _retried: true });
     }
   }
+  return res;
+}
 
+async function failure(res: Response): Promise<ApiError> {
+  const text = await res.text();
+  let data: ApiErrorBody | undefined;
+  try {
+    data = text ? (JSON.parse(text) as ApiErrorBody) : undefined;
+  } catch {
+    data = undefined;
+  }
+  return new ApiError(
+    data ?? {
+      timestamp: new Date().toISOString(),
+      status: res.status,
+      code: 'UNKNOWN',
+      message: 'Something went wrong',
+    },
+  );
+}
+
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await send(path, options);
   if (res.status === 204) {
     return undefined as T;
   }
-
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
-
   if (!res.ok) {
-    throw new ApiError(
-      (data as ApiErrorBody) ?? {
-        timestamp: new Date().toISOString(),
-        status: res.status,
-        code: 'UNKNOWN',
-        message: 'Something went wrong',
-      },
-    );
+    throw await failure(res);
   }
-  return data as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Fetches a file (CSV, receipt) as a Blob. The login token is needed, so a plain link would not work. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const res = await send(path, {});
+  if (!res.ok) {
+    throw await failure(res);
+  }
+  return res.blob();
 }

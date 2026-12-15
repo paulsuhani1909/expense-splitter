@@ -35,6 +35,9 @@ public class UserController {
         if (req.upiId() != null) {
             user.setUpiId(req.upiId().trim());
         }
+        if (req.emailReminders() != null) {
+            user.setEmailReminders(req.emailReminders());
+        }
         return UserDto.from(user);
     }
 

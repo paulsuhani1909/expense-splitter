@@ -30,6 +30,9 @@ public class User {
     @Column(name = "upi_id", length = 100)
     private String upiId;
 
+    @Column(name = "email_reminders", nullable = false)
+    private boolean emailReminders = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -54,5 +57,7 @@ public class User {
     public String getPasswordHash() { return passwordHash; }
     public String getUpiId() { return upiId; }
     public void setUpiId(String upiId) { this.upiId = upiId; }
+    public boolean isEmailReminders() { return emailReminders; }
+    public void setEmailReminders(boolean emailReminders) { this.emailReminders = emailReminders; }
     public Instant getCreatedAt() { return createdAt; }
 }

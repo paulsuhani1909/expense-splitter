@@ -20,6 +20,11 @@ with a tap-to-pay UPI link.
 - Live balances per person, plus a **simplified list of payments** that settles everyone up
 - Record a payment; the **recipient confirms** it before any balance changes
 - Generate a **UPI deep link** (`upi://pay?...`) so the payer can open GPay / PhonePe prefilled
+- **Repeating expenses** (weekly or monthly, like rent or wifi) that add themselves
+- **Receipts**: attach a photo or PDF (up to 2 MB) to any expense
+- **Email reminders**: a weekly nudge to people who owe money and a monthly summary, with an opt-out on the profile page
+- **Monthly insights**: total, change on last month, spending by category, who paid what
+- **CSV export** of expenses and settlements (opens cleanly in Excel and Google Sheets)
 
 ## How it fits together
 
@@ -69,11 +74,15 @@ npm install
 npm run dev                     # UI on http://localhost:5173
 ```
 
-**Tests:** `mvn test` runs the backend suite (40 tests, in-memory H2, no Docker needed).
-`cd frontend && npm test` runs the frontend suite (33 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
+**Tests:** `mvn test` runs the backend suite (78 tests, in-memory H2, no Docker needed).
+`cd frontend && npm test` runs the frontend suite (44 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
 
 Environment variables (all have local defaults): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ characters),
 `CORS_ALLOWED_ORIGINS` (comma-separated origins allowed to call the API from a browser), `PORT`.
+
+Optional, for the scheduled features: `JOB_TOKEN` (24+ random characters; the daily job endpoint is switched off without it),
+`APP_URL` (the frontend address, linked from emails), `RESEND_API_KEY` and `EMAIL_FROM` (without a key, emails are written to the server log instead of being sent).
+The `daily-job.yml` GitHub Action calls `POST /api/v1/internal/jobs/daily` once a day with the token from a repository secret named `JOB_TOKEN`.
 Always set `JWT_SECRET` in any deployed environment. The frontend reads `VITE_API_BASE_URL` at build time.
 
 ## API quick tour
@@ -131,11 +140,21 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 - **Confirming a settlement takes a pessimistic row lock** (`SELECT ... FOR UPDATE` via `@Lock(PESSIMISTIC_WRITE)`), so two near-simultaneous confirm requests can't both apply — and confirming an already-confirmed settlement is a harmless no-op, not an error, which makes retries safe.
 - **Balances include confirmed settlements**: `netBalance = paid − owed + settlementsPaid − settlementsReceived`, all computed in one place (`BalanceService`) so expenses, balances, member-removal checks and debt simplification can never disagree with each other.
 
+- **Repeating expenses are dated from the start date, not from the previous one.** A rule that starts on 31 January lands on 28 February, then 31 March (not 28 March). Each occurrence has its own idempotency key (`rec-<rule>-<n>`), so re-running the daily job, or two overlapping runs, can never add a bill twice; a server that was asleep for weeks catches up (at most 12 bills per run).
+- **Scheduling lives outside the server.** Free hosting sleeps, so an in-app timer would silently not fire. A GitHub Actions cron wakes the server and calls a token-protected endpoint instead (constant-time token comparison; the endpoint answers 404 when no token is configured).
+- **Reminders are claimed before they are sent.** A unique row per (group, person, kind, period) means the same weekly or monthly email is never sent twice, even if two jobs overlap; if sending fails the claim is released so the next run retries.
+- **Receipts are checked by their contents, not their names.** The file's first bytes must be JPEG, PNG, WebP or PDF, the stored name is generated, and downloads carry `nosniff` and a sandboxing CSP header. They are stored in PostgreSQL (2 MB cap) to avoid another account to set up; at larger scale this would move to object storage.
+- **CSV cells that start with `=`, `+`, `-` or `@` are prefixed with a quote**, so a malicious expense description cannot run as a spreadsheet formula.
+- **Dates use India time** (one shared `Clock`), so "this month" and "today" do not flip at 5:30 am.
+
 ## Known gaps
+
 
 - Refresh tokens are not revocable (no "log out everywhere").
 - The frontend keeps tokens in `localStorage`, which is simple but readable by any script on the page; httpOnly cookies would be stronger.
 - The app generates UPI links but cannot verify that a payment really happened, which is why the recipient has to confirm it.
-- Frontend tests cover the money helpers and the balance and settle-up screens; there are no browser-level end-to-end tests in CI (those were run by hand).
+- Frontend tests cover the money helpers, the balance, settle-up and insights screens; there are no browser-level end-to-end tests in CI (those were run by hand).
 - Login rate limiting is per email and in memory (see above), so it resets when the server restarts or sleeps.
 - The frontend uses React Router 6, which has open advisories that concern server-side rendering and redirects built from user input; this app does neither, but moving to React Router 7 is a planned upgrade.
+- Email only reaches real inboxes once a `RESEND_API_KEY` is set. Resend's free plan allows 100 emails a day and 3,000 a month, and sending to people other than yourself needs a domain you have verified with them.
+- Receipts live in the database, so a lot of large receipts would grow it quickly on a free-tier database.

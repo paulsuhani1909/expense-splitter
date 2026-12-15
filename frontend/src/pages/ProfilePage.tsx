@@ -57,6 +57,24 @@ export function ProfilePage() {
           </button>
         </form>
 
+        <div className="card">
+          <label className="checkbox-row" htmlFor="emailReminders">
+            <input
+              id="emailReminders"
+              type="checkbox"
+              checked={user?.emailReminders ?? true}
+              disabled={update.isPending}
+              onChange={(e) => update.mutate({ emailReminders: e.target.checked })}
+            />
+            <span style={{ flex: 1 }}>
+              Email me weekly reminders and monthly summaries
+              <span className="muted" style={{ display: 'block' }}>
+                A weekly note when you owe someone, and a summary at the start of each month.
+              </span>
+            </span>
+          </label>
+        </div>
+
         <button className="link-button" onClick={logout}>
           Log out
         </button>

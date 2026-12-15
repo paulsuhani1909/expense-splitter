@@ -53,7 +53,10 @@ public final class ExpenseDtos {
 
     public record ExpenseView(Long id, Long groupId, Long paidBy, long amountPaise, String description,
                                SplitType splitType, LocalDate expenseDate, Instant createdAt,
-                               List<SplitView> splits) {
+                               List<SplitView> splits, boolean hasReceipt) {
+    }
+
+    public record ReceiptView(Long id, Long expenseId, String contentType, long sizeBytes, Instant createdAt) {
     }
 
     public record PageView<T>(List<T> items, int page, int size, long totalElements, int totalPages) {

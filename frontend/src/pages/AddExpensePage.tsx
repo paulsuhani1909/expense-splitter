@@ -1,11 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useCreateExpense, useGroup } from '../api/hooks';
+import { useAttachReceipt, useCreateExpense, useCreateRecurring, useGroup, type CreateExpenseInput } from '../api/hooks';
 import { rupeesToPaise } from '../api/money';
 import { useAuth } from '../auth/AuthContext';
 import { Avatar } from '../components/Avatar';
 import { ErrorText } from '../components/ErrorText';
-import type { SplitType } from '../api/types';
+import type { Frequency, SplitType } from '../api/types';
 
 interface ParticipantState {
   selected: boolean;
@@ -24,6 +24,10 @@ export function AddExpensePage() {
   const { user } = useAuth();
   const group = useGroup(groupId);
   const createExpense = useCreateExpense(groupId);
+  const createRecurring = useCreateRecurring(groupId);
+  const attachReceipt = useAttachReceipt(groupId);
+  const [repeat, setRepeat] = useState<'NONE' | Frequency>('NONE');
+  const [receipt, setReceipt] = useState<File | null>(null);
 
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -62,6 +66,40 @@ export function AddExpensePage() {
     .filter(([, p]) => p.selected)
     .reduce((sum, [, p]) => sum + (Number(p.percentage) || 0), 0);
 
+  const saving = createExpense.isPending || createRecurring.isPending || attachReceipt.isPending;
+
+  function goBack() {
+    navigate(`/groups/${groupId}`);
+  }
+
+  /** Saves a one-off expense (and its receipt), or a repeating rule when "Repeat" is chosen. */
+  function submit(body: CreateExpenseInput) {
+    setFormError(null);
+    if (repeat !== 'NONE') {
+      const { expenseDate, ...rest } = body;
+      createRecurring.mutate({ ...rest, frequency: repeat, startDate: expenseDate }, { onSuccess: goBack });
+      return;
+    }
+    createExpense.mutate(body, {
+      onSuccess: (expense) => {
+        if (!receipt) {
+          goBack();
+          return;
+        }
+        attachReceipt.mutate(
+          { expenseId: expense.id, file: receipt },
+          {
+            onSuccess: goBack,
+            onError: () => {
+              window.alert('The expense was saved, but the receipt could not be uploaded. You can add it from the expense list.');
+              goBack();
+            },
+          },
+        );
+      },
+    });
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -83,7 +121,7 @@ export function AddExpensePage() {
     }
 
     if (splitType === 'EQUAL') {
-      createExpense.mutate(
+      submit(
         {
           amountPaise,
           description: description.trim(),
@@ -92,7 +130,6 @@ export function AddExpensePage() {
           paidBy: paidBy === '' ? undefined : paidBy,
           participantUserIds: selectedIds,
         },
-        { onSuccess: () => navigate(`/groups/${groupId}`) },
       );
       return;
     }
@@ -102,7 +139,7 @@ export function AddExpensePage() {
         setFormError(`Shares must add up to the total. They currently add up to ₹${(exactTotalPaise / 100).toFixed(2)}.`);
         return;
       }
-      createExpense.mutate(
+      submit(
         {
           amountPaise,
           description: description.trim(),
@@ -114,7 +151,6 @@ export function AddExpensePage() {
             amountPaise: rupeesToPaise(participants[id].exactRupees) ?? 0,
           })),
         },
-        { onSuccess: () => navigate(`/groups/${groupId}`) },
       );
       return;
     }
@@ -124,7 +160,7 @@ export function AddExpensePage() {
       setFormError(`Percentages must add up to 100. They currently add up to ${percentageTotal}.`);
       return;
     }
-    createExpense.mutate(
+    submit(
       {
         amountPaise,
         description: description.trim(),
@@ -136,7 +172,6 @@ export function AddExpensePage() {
           percentage: Number(participants[id].percentage) || 0,
         })),
       },
-      { onSuccess: () => navigate(`/groups/${groupId}`) },
     );
   }
 
@@ -241,10 +276,37 @@ export function AddExpensePage() {
               {splitType === 'PERCENTAGE' && <p className="muted">Percentages total {percentageTotal}% of 100%</p>}
             </div>
 
+            <div className="field">
+              <label htmlFor="repeat">Repeat</label>
+              <select id="repeat" value={repeat} onChange={(e) => setRepeat(e.target.value as 'NONE' | Frequency)}>
+                <option value="NONE">Does not repeat</option>
+                <option value="MONTHLY">Every month</option>
+                <option value="WEEKLY">Every week</option>
+              </select>
+              {repeat !== 'NONE' && (
+                <p className="muted">
+                  Starts on the date above, then is added automatically. You can stop it from the Insights tab.
+                </p>
+              )}
+            </div>
+
+            {repeat === 'NONE' && (
+              <div className="field">
+                <label htmlFor="receipt">Receipt (optional)</label>
+                <input
+                  id="receipt"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
+                />
+                <p className="muted">A photo or PDF, up to 2 MB.</p>
+              </div>
+            )}
+
             {formError && <p className="error-text">{formError}</p>}
-            <ErrorText error={createExpense.error} />
-            <button className="btn" type="submit" disabled={createExpense.isPending}>
-              {createExpense.isPending ? 'Saving…' : 'Save expense'}
+            <ErrorText error={createExpense.error ?? createRecurring.error} />
+            <button className="btn" type="submit" disabled={saving}>
+              {saving ? 'Saving…' : repeat === 'NONE' ? 'Save expense' : 'Save repeating expense'}
             </button>
           </form>
         )}

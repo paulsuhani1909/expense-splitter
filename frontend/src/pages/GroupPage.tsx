@@ -8,8 +8,9 @@ import { AddMemberForm } from './group/AddMemberForm';
 import { ExpensesTab } from './group/ExpensesTab';
 import { BalancesTab } from './group/BalancesTab';
 import { SettleTab } from './group/SettleTab';
+import { InsightsTab } from './group/InsightsTab';
 
-type Tab = 'expenses' | 'balances' | 'settle';
+type Tab = 'expenses' | 'balances' | 'settle' | 'insights';
 
 export function GroupPage() {
   const { groupId: groupIdParam } = useParams();
@@ -73,6 +74,7 @@ export function GroupPage() {
             {tab === 'expenses' && <ExpensesTab groupId={groupId} group={group.data} me={user} />}
             {tab === 'balances' && <BalancesTab groupId={groupId} me={user} />}
             {tab === 'settle' && <SettleTab groupId={groupId} group={group.data} me={user} />}
+            {tab === 'insights' && <InsightsTab groupId={groupId} group={group.data} me={user} />}
 
             <div className="tabs">
               <button className={`tab ${tab === 'expenses' ? 'active' : ''}`} onClick={() => setTab('expenses')} >
@@ -86,6 +88,10 @@ export function GroupPage() {
               <button className={`tab ${tab === 'settle' ? 'active' : ''}`} onClick={() => setTab('settle')}>
                 <span className="tab-icon">💸</span>
                 Settle up
+              </button>
+              <button className={`tab ${tab === 'insights' ? 'active' : ''}`} onClick={() => setTab('insights')}>
+                <span className="tab-icon">📊</span>
+                Insights
               </button>
             </div>
           </>

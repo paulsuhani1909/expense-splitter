@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch } from './client';
+import { apiBlob, apiFetch } from './client';
 import { setTokens } from './tokenStore';
 import type {
   AuthResponse,
   BalanceView,
   ExpenseView,
   GroupSummary,
+  Frequency,
   GroupView,
+  MonthlySummary,
   PageView,
+  RecurringView,
   SettlementView,
   SimplifyResult,
   SplitType,
@@ -49,7 +52,7 @@ export function useMe(enabled: boolean) {
 export function useUpdateProfile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name?: string; upiId?: string }) =>
+    mutationFn: (body: { name?: string; upiId?: string; emailReminders?: boolean }) =>
       apiFetch<User>('/users/me', { method: 'PATCH', body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
   });
@@ -209,4 +212,97 @@ export function useUpiLink() {
     mutationFn: (settlementId: number) =>
       apiFetch<UpiLinkView>(`/settlements/${settlementId}/upi-link`),
   });
+}
+
+// ---- Monthly summary ----
+
+export function useSummary(groupId: number, month: string) {
+  return useQuery({
+    queryKey: ['groups', groupId, 'summary', month],
+    queryFn: () => apiFetch<MonthlySummary>(`/groups/${groupId}/summary?month=${month}`),
+  });
+}
+
+// ---- Repeating expenses ----
+
+export function useRecurring(groupId: number) {
+  return useQuery({
+    queryKey: ['groups', groupId, 'recurring'],
+    queryFn: () => apiFetch<RecurringView[]>(`/groups/${groupId}/recurring`),
+  });
+}
+
+export interface CreateRecurringInput extends Omit<CreateExpenseInput, 'expenseDate'> {
+  frequency: Frequency;
+  startDate: string;
+}
+
+export function useCreateRecurring(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateRecurringInput) =>
+      apiFetch<RecurringView>(`/groups/${groupId}/recurring`, { method: 'POST', body }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['groups', groupId] });
+    },
+  });
+}
+
+export function useStopRecurring(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ruleId: number) => apiFetch<void>(`/recurring/${ruleId}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['groups', groupId, 'recurring'] }),
+  });
+}
+
+// ---- Receipts ----
+
+export function useAttachReceipt(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ expenseId, file }: { expenseId: number; file: File }) => {
+      const form = new FormData();
+      form.append('file', file);
+      return apiFetch<unknown>(`/expenses/${expenseId}/receipt`, { method: 'POST', body: form });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['groups', groupId, 'expenses'] }),
+  });
+}
+
+export function useRemoveReceipt(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (expenseId: number) => apiFetch<void>(`/expenses/${expenseId}/receipt`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['groups', groupId, 'expenses'] }),
+  });
+}
+
+/** Opens a receipt in a new tab. The tab is opened straight away (inside the click) so popup blockers allow it. */
+export async function openReceipt(expenseId: number): Promise<void> {
+  const tab = window.open('', '_blank');
+  try {
+    const blob = await apiBlob(`/expenses/${expenseId}/receipt`);
+    const url = URL.createObjectURL(blob);
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}
+
+// ---- CSV export ----
+
+export async function downloadCsv(groupId: number, kind: 'expenses' | 'settlements', fileName: string): Promise<void> {
+  const blob = await apiBlob(`/groups/${groupId}/export/${kind}.csv`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
