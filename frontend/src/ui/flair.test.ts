@@ -1,23 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avatarColor, categoryEmoji, currentMonth, expenseEmoji, initialOf, monthLabel, shiftMonth } from './flair';
-
-describe('expenseEmoji', () => {
-  it.each([
-    ['Eggs and bread', '🛒'],
-    ['Swiggy dinner', '🍕'],
-    ['June rent', '🏠'],
-    ['Airtel recharge', '📶'],
-    ['Uber to airport', '🚕'],
-    ['Netflix', '🎬'],
-  ])('%s -> %s', (description, emoji) => {
-    expect(expenseEmoji(description)).toBe(emoji);
-  });
-
-  it('falls back to a receipt for anything unrecognised', () => {
-    expect(expenseEmoji('Misc')).toBe('🧾');
-    expect(expenseEmoji('')).toBe('🧾');
-  });
-});
+import { avatarColor, currentMonth, initialOf, monthLabel, shiftMonth } from './flair';
 
 describe('initialOf', () => {
   it('uppercases the first letter and ignores leading spaces', () => {
@@ -45,13 +27,6 @@ describe('avatarColor', () => {
 
 
 describe('summary helpers', () => {
-  it('gives each category its emoji and falls back for unknown ones', () => {
-    expect(categoryEmoji('RENT')).toBe('🏠');
-    expect(categoryEmoji('FOOD')).toBe('🍕');
-    expect(categoryEmoji('OTHER')).toBe('🧾');
-    expect(categoryEmoji('SOMETHING_NEW')).toBe('🧾');
-  });
-
   it('writes months for people', () => {
     expect(monthLabel('2026-11')).toBe('November 2026');
     expect(monthLabel('nonsense')).toBe('nonsense');

@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBalances, useGroup } from '../api/hooks';
@@ -45,7 +46,7 @@ export function GroupPage() {
                 {myNet === undefined
                   ? '…'
                   : myNet === 0
-                    ? 'All settled up 🎉'
+                    ? 'All settled up'
                     : paiseToRupeeString(Math.abs(myNet))}
               </div>
               <div className="avatar-stack">
@@ -78,19 +79,19 @@ export function GroupPage() {
 
             <div className="tabs">
               <button className={`tab ${tab === 'expenses' ? 'active' : ''}`} onClick={() => setTab('expenses')} >
-                <span className="tab-icon">🧾</span>
+                <span className="tab-icon"><Icon name="receipt" /></span>
                 Expenses
               </button>
               <button className={`tab ${tab === 'balances' ? 'active' : ''}`} onClick={() => setTab('balances')}>
-                <span className="tab-icon">⚖️</span>
+                <span className="tab-icon"><Icon name="scale" /></span>
                 Balances
               </button>
               <button className={`tab ${tab === 'settle' ? 'active' : ''}`} onClick={() => setTab('settle')}>
-                <span className="tab-icon">💸</span>
+                <span className="tab-icon"><Icon name="swap" /></span>
                 Settle up
               </button>
               <button className={`tab ${tab === 'insights' ? 'active' : ''}`} onClick={() => setTab('insights')}>
-                <span className="tab-icon">📊</span>
+                <span className="tab-icon"><Icon name="chart" /></span>
                 Insights
               </button>
             </div>

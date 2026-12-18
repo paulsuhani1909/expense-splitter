@@ -21,7 +21,6 @@ export function GroupsPage() {
 
         {groups.data && groups.data.length === 0 && (
           <div className="empty-state">
-            <div className="big">🏠</div>
             <p className="lead">No groups yet</p>
             <p>Create one for your flat or trip and start splitting.</p>
           </div>

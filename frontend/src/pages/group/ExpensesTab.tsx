@@ -4,7 +4,7 @@ import { useAttachReceipt, useDeleteExpense, useExpenses, useRemoveReceipt, open
 import { paiseToRupeeString } from '../../api/money';
 import type { GroupView, User } from '../../api/types';
 import { ErrorText } from '../../components/ErrorText';
-import { expenseEmoji } from '../../ui/flair';
+import { Icon } from '../../components/Icon';
 
 export function ExpensesTab({ groupId, group, me }: { groupId: number; group: GroupView; me?: User }) {
   const [page, setPage] = useState(0);
@@ -30,7 +30,6 @@ export function ExpensesTab({ groupId, group, me }: { groupId: number; group: Gr
       {expenses.isLoading && <p className="muted">Loading…</p>}
       {expenses.data && expenses.data.items.length === 0 && (
         <div className="empty-state">
-          <div className="big">🧾</div>
           <p className="lead">No expenses yet</p>
           <p>Add the first one and we'll do the maths.</p>
         </div>
@@ -41,7 +40,7 @@ export function ExpensesTab({ groupId, group, me }: { groupId: number; group: Gr
           {expenses.data.items.map((e) => (
             <div key={e.id} className="list-item" style={{ padding: '14px 16px', alignItems: 'center' }}>
               <div className="row-main">
-                <span className="emoji-tile">{expenseEmoji(e.description)}</span>
+                <span className="emoji-tile"><Icon name="receipt" size={20} /></span>
                 <div>
                   <div className="title">{e.description}</div>
                   <div className="muted">
@@ -60,7 +59,7 @@ export function ExpensesTab({ groupId, group, me }: { groupId: number; group: Gr
                       openReceipt(e.id).catch(() => setReceiptError('Could not open the receipt.'));
                     }}
                   >
-                    📎 Receipt
+                    Receipt
                   </button>
                 )}
                 {!e.hasReceipt && canDelete(e.paidBy) && (
@@ -73,7 +72,9 @@ export function ExpensesTab({ groupId, group, me }: { groupId: number; group: Gr
                       onChange={(ev) => {
                         const file = ev.target.files?.[0];
                         ev.target.value = '';
-                        if (file) {
+                        if (file && file.size > 2 * 1024 * 1024) {
+                          setReceiptError('That file is over 2 MB. Pick a smaller photo or a PDF.');
+                        } else if (file) {
                           setReceiptError(null);
                           attach.mutate({ expenseId: e.id, file });
                         }

@@ -50,7 +50,7 @@ export function BalancesTab({ groupId, me }: { groupId: number; me?: User }) {
         </p>
         {simplify.isLoading && <p className="muted">Loading…</p>}
         {simplify.data && simplify.data.payments.length === 0 && (
-          <p className="muted">Everyone is settled up. Nice! 🎉</p>
+          <p className="muted">Everyone is settled up. Nice!</p>
         )}
         {simplify.data?.payments.map((p, i) => (
           <div key={i} className="list-item" style={{ flexWrap: 'wrap' }}>

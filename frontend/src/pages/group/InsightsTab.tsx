@@ -3,7 +3,7 @@ import { downloadCsv, useRecurring, useStopRecurring, useSummary } from '../../a
 import { paiseToRupeeString } from '../../api/money';
 import type { GroupView, User } from '../../api/types';
 import { ErrorText } from '../../components/ErrorText';
-import { categoryEmoji, currentMonth, monthLabel, shiftMonth } from '../../ui/flair';
+import { currentMonth, monthLabel, shiftMonth } from '../../ui/flair';
 
 function changeNote(current: number, previous: number): string | null {
   if (previous <= 0) return null;
@@ -57,7 +57,6 @@ export function InsightsTab({ groupId, group, me }: { groupId: number; group: Gr
 
       {data && data.expenseCount === 0 && (
         <div className="empty-state">
-          <div className="big">📊</div>
           <p className="lead">Nothing spent in {monthLabel(month)}</p>
           <p>Expenses you add will show up here, grouped by what they were for.</p>
         </div>
@@ -80,7 +79,7 @@ export function InsightsTab({ groupId, group, me }: { groupId: number; group: Gr
               <div key={c.category} className="category-row">
                 <div className="category-head">
                   <span>
-                    {categoryEmoji(c.category)} {c.label}
+                    {c.label}
                   </span>
                   <span className="amount">{paiseToRupeeString(c.totalPaise)}</span>
                 </div>

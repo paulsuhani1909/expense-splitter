@@ -365,9 +365,9 @@ input[type='checkbox'] {
   font-weight: 700;
   cursor: pointer;
 }
-.tab .tab-icon { font-size: 22px; filter: grayscale(0.7); opacity: 0.7; }
+.tab .tab-icon { display: inline-flex; opacity: 0.7; }
 .tab.active { background: #ece8fa; color: var(--ink); }
-.tab.active .tab-icon { filter: none; opacity: 1; }
+.tab.active .tab-icon { opacity: 1; }
 
 /* ---------- Login ---------- */
 

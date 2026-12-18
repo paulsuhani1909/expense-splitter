@@ -30,7 +30,6 @@ export function LoginPage() {
   return (
     <div>
       <div className="login-hero">
-        <div className="login-emoji" aria-hidden="true">🍕 🛒 💡</div>
         <h1 className="brand">Splitter</h1>
         <p>Split bills with your roommates, settle up with UPI.</p>
       </div>
