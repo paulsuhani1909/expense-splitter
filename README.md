@@ -158,3 +158,7 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 - The frontend uses React Router 6, which has open advisories that concern server-side rendering and redirects built from user input; this app does neither, but moving to React Router 7 is a planned upgrade.
 - Email only reaches real inboxes once a `RESEND_API_KEY` is set. Resend's free plan allows 100 emails a day and 3,000 a month, and sending to people other than yourself needs a domain you have verified with them.
 - Receipts live in the database, so a lot of large receipts would grow it quickly on a free-tier database.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
