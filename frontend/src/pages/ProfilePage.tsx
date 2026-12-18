@@ -5,7 +5,8 @@ import { useAuth } from '../auth/AuthContext';
 import { ErrorText } from '../components/ErrorText';
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, logout, logoutEverywhere } = useAuth();
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const update = useUpdateProfile();
   const [upiId, setUpiId] = useState('');
 
@@ -78,6 +79,17 @@ export function ProfilePage() {
         <button className="link-button" onClick={logout}>
           Log out
         </button>
+        <button
+          className="link-button"
+          style={{ marginLeft: 16 }}
+          onClick={() => {
+            setLogoutError(null);
+            logoutEverywhere().catch(() => setLogoutError('Could not log out everywhere. Try again.'));
+          }}
+        >
+          Log out on all devices
+        </button>
+        {logoutError && <p className="error-text">{logoutError}</p>}
       </main>
     </>
   );

@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { apiFetch, endSessionOnServer } from '../api/client';
 import { getTokens, setTokens, subscribeTokens } from '../api/tokenStore';
 import { useMe } from '../api/hooks';
 import type { User } from '../api/types';
@@ -8,6 +9,8 @@ interface AuthContextValue {
   user: User | undefined;
   isLoadingUser: boolean;
   logout: () => void;
+  /** Ends every session on every device, then logs out here too. */
+  logoutEverywhere: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -18,11 +21,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const me = useMe(isAuthenticated);
 
   function logout() {
+    const current = getTokens();
+    setTokens(null);
+    if (current) void endSessionOnServer(current.refreshToken);
+  }
+
+  async function logoutEverywhere() {
+    await apiFetch<void>('/users/me/logout-all', { method: 'POST' });
     setTokens(null);
   }
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, user: me.data, isLoadingUser: me.isLoading, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated, user: me.data, isLoadingUser: me.isLoading, logout, logoutEverywhere }}>
       {children}
     </AuthContext.Provider>
   );

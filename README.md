@@ -82,7 +82,7 @@ npm install
 npm run dev                     # UI on http://localhost:5173
 ```
 
-**Tests:** `mvn test` runs the backend suite (78 tests, in-memory H2, no Docker needed).
+**Tests:** `mvn test` runs the backend suite (82 tests, in-memory H2, no Docker needed).
 `cd frontend && npm test` runs the frontend suite (36 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
 
 Environment variables (all have local defaults): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ characters),
@@ -153,12 +153,12 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 - **Reminders are claimed before they are sent.** A unique row per (group, person, kind, period) means the same weekly or monthly email is never sent twice, even if two jobs overlap; if sending fails the claim is released so the next run retries.
 - **Receipts are checked by their contents, not their names.** The file's first bytes must be JPEG, PNG, WebP or PDF, the stored name is generated, and downloads carry `nosniff` and a sandboxing CSP header. They are stored in PostgreSQL (2 MB cap) to avoid another account to set up; at larger scale this would move to object storage.
 - **CSV cells that start with `=`, `+`, `-` or `@` are prefixed with a quote**, so a malicious expense description cannot run as a spreadsheet formula.
+- **Sessions can be ended.** Every refresh token is stored by its random id. Using one revokes it and issues a new one (rotation); presenting an already-used token more than 10 seconds later looks like a stolen copy and ends all of that user's sessions. "Log out" revokes the current session and "Log out on all devices" revokes every one. Access tokens already issued still work until they expire (15 minutes), the usual trade-off of stateless access tokens.
 - **Dates use India time** (one shared `Clock`), so "this month" and "today" do not flip at 5:30 am.
 
 ## Known gaps
 
 
-- Refresh tokens are not revocable (no "log out everywhere").
 - The frontend keeps tokens in `localStorage`, which is simple but readable by any script on the page; httpOnly cookies would be stronger.
 - The app generates UPI links but cannot verify that a payment really happened, which is why the recipient has to confirm it.
 - Frontend tests cover the money helpers, the balance, settle-up and insights screens; there are no browser-level end-to-end tests in CI (those were run by hand).

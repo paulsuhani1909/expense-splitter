@@ -33,6 +33,12 @@ public class AuthController {
         return auth.login(req);
     }
 
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@Valid @RequestBody RefreshRequest req) {
+        auth.logout(req.refreshToken());
+    }
+
     @PostMapping("/refresh")
     public AuthResponse refresh(@Valid @RequestBody RefreshRequest req) {
         return auth.refresh(req);

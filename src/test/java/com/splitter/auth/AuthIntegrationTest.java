@@ -26,6 +26,9 @@ class AuthIntegrationTest {
     @Autowired
     MockMvc mvc;
 
+    @Autowired
+    RefreshTokenRepository refreshTokenRows;
+
     private MvcResult signup(String name, String email, String password) throws Exception {
         String body = """
                 {"name":"%s","email":"%s","password":"%s"}""".formatted(name, email, password);
@@ -158,6 +161,91 @@ class AuthIntegrationTest {
         mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + access + "\"}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private String refreshBody(String token) {
+        return "{\"refreshToken\":\"" + token + "\"}";
+    }
+
+    private MvcResult refresh(String token) throws Exception {
+        return mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                .content(refreshBody(token))).andReturn();
+    }
+
+    @Test
+    void refreshTokenCanOnlyBeUsedOnceAndGivesANewOne() throws Exception {
+        String first = JsonPath.read(signup("Rae", "rae@example.com", "password123").getResponse().getContentAsString(),
+                "$.refreshToken");
+
+        MvcResult rotated = refresh(first);
+        org.junit.jupiter.api.Assertions.assertEquals(200, rotated.getResponse().getStatus());
+        String second = JsonPath.read(rotated.getResponse().getContentAsString(), "$.refreshToken");
+        org.junit.jupiter.api.Assertions.assertNotEquals(first, second);
+
+        // The new token works.
+        org.junit.jupiter.api.Assertions.assertEquals(200, refresh(second).getResponse().getStatus());
+    }
+
+    @Test
+    void usingATokenTwiceWithinSecondsIsRefusedButKeepsTheSession() throws Exception {
+        String first = JsonPath.read(signup("Sam", "sam@example.com", "password123").getResponse().getContentAsString(),
+                "$.refreshToken");
+        String second = JsonPath.read(refresh(first).getResponse().getContentAsString(), "$.refreshToken");
+
+        // Used again straight away: treated as two tabs racing, refused but nobody is logged out.
+        org.junit.jupiter.api.Assertions.assertEquals(401, refresh(first).getResponse().getStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(200, refresh(second).getResponse().getStatus());
+    }
+
+    @Test
+    void reusingAnOldRefreshTokenLaterEndsEverySession() throws Exception {
+        String first = JsonPath.read(signup("Vik", "vik@example.com", "password123").getResponse().getContentAsString(),
+                "$.refreshToken");
+        String second = JsonPath.read(refresh(first).getResponse().getContentAsString(), "$.refreshToken");
+
+        // Pretend the first token was used a minute ago, so a new use looks like a stolen copy.
+        String payload = new String(java.util.Base64.getUrlDecoder().decode(first.split("\\.")[1]),
+                java.nio.charset.StandardCharsets.UTF_8);
+        String jti = JsonPath.read(payload, "$.jti");
+        RefreshToken row = refreshTokenRows.findById(jti).orElseThrow();
+        row.setRevokedAt(java.time.Instant.now().minusSeconds(60));
+        refreshTokenRows.save(row);
+
+        org.junit.jupiter.api.Assertions.assertEquals(401, refresh(first).getResponse().getStatus());
+        // The legitimate newer token is revoked too.
+        org.junit.jupiter.api.Assertions.assertEquals(401, refresh(second).getResponse().getStatus());
+    }
+
+    @Test
+    void logoutEndsThatSessionAndIsHarmlessToRepeat() throws Exception {
+        MvcResult res = signup("Tia", "tia@example.com", "password123");
+        String refresh = JsonPath.read(res.getResponse().getContentAsString(), "$.refreshToken");
+
+        mvc.perform(post("/api/v1/auth/logout").contentType(MediaType.APPLICATION_JSON).content(refreshBody(refresh)))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/v1/auth/logout").contentType(MediaType.APPLICATION_JSON).content(refreshBody(refresh)))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/v1/auth/logout").contentType(MediaType.APPLICATION_JSON).content(refreshBody("garbage")))
+                .andExpect(status().isNoContent());
+
+        org.junit.jupiter.api.Assertions.assertEquals(401, refresh(refresh).getResponse().getStatus());
+    }
+
+    @Test
+    void logoutEverywhereEndsAllDevicesButNeedsASignIn() throws Exception {
+        MvcResult phone = signup("Uma", "uma@example.com", "password123");
+        String access = JsonPath.read(phone.getResponse().getContentAsString(), "$.accessToken");
+        String phoneRefresh = JsonPath.read(phone.getResponse().getContentAsString(), "$.refreshToken");
+        MvcResult laptop = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"uma@example.com\",\"password\":\"password123\"}")).andReturn();
+        String laptopRefresh = JsonPath.read(laptop.getResponse().getContentAsString(), "$.refreshToken");
+
+        mvc.perform(post("/api/v1/users/me/logout-all")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/users/me/logout-all").header("Authorization", "Bearer " + access))
+                .andExpect(status().isNoContent());
+
+        org.junit.jupiter.api.Assertions.assertEquals(401, refresh(phoneRefresh).getResponse().getStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(401, refresh(laptopRefresh).getResponse().getStatus());
     }
 
     @Test

@@ -23,12 +23,15 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final LoginAttemptLimiter limiter;
+    private final RefreshTokenService refreshTokens;
 
-    public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt, LoginAttemptLimiter limiter) {
+    public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt, LoginAttemptLimiter limiter,
+                       RefreshTokenService refreshTokens) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.limiter = limiter;
+        this.refreshTokens = refreshTokens;
     }
 
     @Transactional
@@ -60,20 +63,35 @@ public class AuthService {
             throw new UnauthorizedException("Invalid email or password");
         }
         limiter.recordSuccess(email);
+        try {
+            refreshTokens.deleteExpired(); // housekeeping must never fail a login
+        } catch (RuntimeException ignored) {
+            // Old rows are removed on the next login instead.
+        }
         return tokensFor(user);
     }
 
-    @Transactional(readOnly = true)
+    // Not @Transactional: the token service commits its own changes, including "revoke everything" on reuse.
     public AuthResponse refresh(RefreshRequest req) {
-        Long userId = jwt.parse(req.refreshToken(), JwtService.TokenType.REFRESH)
+        RefreshTokenService.Rotation rotation = refreshTokens.rotate(req.refreshToken());
+        User user = users.findById(rotation.userId())
                 .orElseThrow(() -> new UnauthorizedException("Invalid or expired refresh token"));
-        User user = users.findById(userId)
-                .orElseThrow(() -> new UnauthorizedException("Invalid or expired refresh token"));
-        return tokensFor(user);
+        return new AuthResponse(jwt.accessToken(user.getId()), rotation.newRefreshToken(),
+                jwt.accessTtlSeconds(), UserDto.from(user));
+    }
+
+    /** Ends this session only. Always succeeds, so the app can log out even with a stale token. */
+    public void logout(String refreshToken) {
+        refreshTokens.revoke(refreshToken);
+    }
+
+    /** Ends every session of the user. Access tokens already issued still work until they expire (15 minutes). */
+    public void logoutEverywhere(Long userId) {
+        refreshTokens.revokeAll(userId);
     }
 
     private AuthResponse tokensFor(User user) {
-        return new AuthResponse(jwt.accessToken(user.getId()), jwt.refreshToken(user.getId()),
+        return new AuthResponse(jwt.accessToken(user.getId()), refreshTokens.issue(user.getId()),
                 jwt.accessTtlSeconds(), UserDto.from(user));
     }
 

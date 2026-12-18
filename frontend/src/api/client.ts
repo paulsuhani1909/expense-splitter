@@ -3,6 +3,19 @@ import type { ApiErrorBody, AuthResponse } from './types';
 
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1';
 
+/** Tells the server to end this session. Best effort: the person is logged out here either way. */
+export async function endSessionOnServer(refreshToken: string): Promise<void> {
+  try {
+    await fetch(`${BASE_URL}/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    // Offline or the server is asleep: nothing more to do.
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;

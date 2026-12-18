@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class JwtService {
@@ -35,8 +36,39 @@ public class JwtService {
         return build(userId, TokenType.ACCESS, Duration.ofMinutes(props.accessTtlMinutes()));
     }
 
-    public String refreshToken(Long userId) {
-        return build(userId, TokenType.REFRESH, Duration.ofDays(props.refreshTtlDays()));
+    public record IssuedRefreshToken(String token, String jti, Instant expiresAt) {
+    }
+
+    public record RefreshClaims(Long userId, String jti) {
+    }
+
+    /** A refresh token carries a random id (jti) so the server can revoke it later. */
+    public IssuedRefreshToken issueRefreshToken(Long userId) {
+        Instant now = Instant.now();
+        Instant expires = now.plus(Duration.ofDays(props.refreshTtlDays()));
+        String jti = UUID.randomUUID().toString();
+        String token = Jwts.builder()
+                .id(jti)
+                .subject(String.valueOf(userId))
+                .claim(TYPE_CLAIM, TokenType.REFRESH.name())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(expires))
+                .signWith(key)
+                .compact();
+        return new IssuedRefreshToken(token, jti, expires);
+    }
+
+    /** Checks the signature, expiry and type of a refresh token and returns who it belongs to and its id. */
+    public Optional<RefreshClaims> parseRefresh(String token) {
+        try {
+            Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            if (!TokenType.REFRESH.name().equals(claims.get(TYPE_CLAIM, String.class)) || claims.getId() == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new RefreshClaims(Long.valueOf(claims.getSubject()), claims.getId()));
+        } catch (JwtException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     public long accessTtlSeconds() {
