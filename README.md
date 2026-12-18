@@ -54,7 +54,7 @@ Backend packages: `auth` (JWT, security), `group` (groups and membership), `expe
 
 | Layer | Tech |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, React Router, TanStack Query |
+| Frontend | React 18, TypeScript, Vite, React Router 7, TanStack Query |
 | Backend | Java 21, Spring Boot 3.4, Spring Security, Spring Data JPA |
 | Database | PostgreSQL 16, Flyway migrations |
 | Testing | JUnit 5, MockMvc integration tests, H2 in PostgreSQL mode |
@@ -163,7 +163,7 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 - The app generates UPI links but cannot verify that a payment really happened, which is why the recipient has to confirm it.
 - Frontend tests cover the money helpers, the balance, settle-up and insights screens; there are no browser-level end-to-end tests in CI (those were run by hand).
 - Login rate limiting is per email and in memory (see above), so it resets when the server restarts or sleeps.
-- The frontend uses React Router 6, which has open advisories that concern server-side rendering and redirects built from user input; this app does neither, but moving to React Router 7 is a planned upgrade.
+- `npm audit` still reports two issues in Vitest's test runner (a dev-only tool that is never shipped to users); fixing them means a major Vitest upgrade that currently breaks `npm install` on npm 10, so it is left for later.
 - Email only reaches real inboxes once a `RESEND_API_KEY` is set. Resend's free plan allows 100 emails a day and 3,000 a month, and sending to people other than yourself needs a domain you have verified with them.
 - Receipts live in the database, so a lot of large receipts would grow it quickly on a free-tier database.
 
