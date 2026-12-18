@@ -6,11 +6,18 @@ A Splitwise-style app for roommates and trip groups, built around how Indians ac
 Add shared expenses, split them equally, by exact amount or by percentage, see who owes whom, and settle
 with a tap-to-pay UPI link.
 
+**Live demo:** https://expense-splitter-delta-rosy.vercel.app
+
+The API runs on Render's free plan, so it sleeps when idle. If the first request is slow or fails, wait about a minute and refresh.
+
 <p>
-  <img src="docs/screenshots/expenses.png" width="230" alt="Group page with balance banner and expenses">
-  <img src="docs/screenshots/balances.png" width="230" alt="Who owes what, with suggested payments">
-  <img src="docs/screenshots/add-expense.png" width="230" alt="Add expense form with split options">
+  <img src="docs/screenshots/expenses.png" width="190" alt="Group page with balance banner and expenses">
+  <img src="docs/screenshots/balances.png" width="190" alt="Who owes what, with suggested payments">
+  <img src="docs/screenshots/insights.png" width="190" alt="Monthly insights with spending by category">
+  <img src="docs/screenshots/add-expense.png" width="190" alt="Add expense form with split, repeat and receipt options">
 </p>
+
+<sub>Screenshots use sample data.</sub>
 
 ## What it does
 
@@ -43,7 +50,7 @@ flowchart LR
 
 Backend packages: `auth` (JWT, security), `group` (groups and membership), `expense` (expenses and split math),
 `settlement` (balances, debt simplification, settlements, UPI links). Dependencies only point one way
-(`settlement` → `expense` → `group`), so there are no circular dependencies.
+(`settlement` → `expense` → `group`), so there are no circular dependencies. Newer packages: `recurring`, `notify` (email reminders), `summary` and `export` (insights and CSV), `jobs` (the daily job endpoint).
 
 | Layer | Tech |
 |---|---|
@@ -51,6 +58,7 @@ Backend packages: `auth` (JWT, security), `group` (groups and membership), `expe
 | Backend | Java 21, Spring Boot 3.4, Spring Security, Spring Data JPA |
 | Database | PostgreSQL 16, Flyway migrations |
 | Testing | JUnit 5, MockMvc integration tests, H2 in PostgreSQL mode |
+| Hosting | Vercel (frontend), Render (API, Docker), Neon (PostgreSQL), GitHub Actions cron (daily job) |
 | Delivery | Docker (multi-stage builds), Docker Compose, GitHub Actions CI |
 
 ## Run it
@@ -75,7 +83,7 @@ npm run dev                     # UI on http://localhost:5173
 ```
 
 **Tests:** `mvn test` runs the backend suite (78 tests, in-memory H2, no Docker needed).
-`cd frontend && npm test` runs the frontend suite (44 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
+`cd frontend && npm test` runs the frontend suite (36 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
 
 Environment variables (all have local defaults): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ characters),
 `CORS_ALLOWED_ORIGINS` (comma-separated origins allowed to call the API from a browser), `PORT`.
