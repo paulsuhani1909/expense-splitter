@@ -37,6 +37,8 @@ services:
       # Must be 32+ characters. Override with JWT_SECRET in your shell for anything real.
       JWT_SECRET: ${JWT_SECRET:-compose-local-secret-change-me-0123456789abcdef}
       CORS_ALLOWED_ORIGINS: http://localhost:3000
+      # Local http, so the refresh cookie cannot be marked Secure here.
+      COOKIE_SECURE: "false"
     ports:
       - "8080:8080"
 
@@ -45,8 +47,8 @@ services:
     build:
       context: ./frontend
       args:
-        # The browser (not the container) calls the API, so this is a host address.
-        VITE_API_BASE_URL: http://localhost:8080/api/v1
+        # The browser calls /api on the same address as the page; nginx forwards it to the backend container.
+        VITE_API_BASE_URL: /api/v1
     depends_on:
       - backend
     ports:

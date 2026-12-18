@@ -82,16 +82,16 @@ npm install
 npm run dev                     # UI on http://localhost:5173
 ```
 
-**Tests:** `mvn test` runs the backend suite (82 tests, in-memory H2, no Docker needed).
-`cd frontend && npm test` runs the frontend suite (36 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
+**Tests:** `mvn test` runs the backend suite (85 tests, in-memory H2, no Docker needed).
+`cd frontend && npm test` runs the frontend suite (39 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
 
 Environment variables (all have local defaults): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ characters),
-`CORS_ALLOWED_ORIGINS` (comma-separated origins allowed to call the API from a browser), `PORT`.
+`CORS_ALLOWED_ORIGINS` (comma-separated origins allowed to call the API from a browser), `COOKIE_SECURE` (default `true`; set `false` only when testing over plain http), `PORT`.
 
 Optional, for the scheduled features: `JOB_TOKEN` (24+ random characters; the daily job endpoint is switched off without it),
 `APP_URL` (the frontend address, linked from emails), `RESEND_API_KEY` and `EMAIL_FROM` (without a key, emails are written to the server log instead of being sent).
 The `daily-job.yml` GitHub Action calls `POST /api/v1/internal/jobs/daily` once a day with the token from a repository secret named `JOB_TOKEN`.
-Always set `JWT_SECRET` in any deployed environment. The frontend reads `VITE_API_BASE_URL` at build time.
+Always set `JWT_SECRET` in any deployed environment. The frontend calls `/api/v1` on its own address by default (`VITE_API_BASE_URL` can override it at build time).
 
 ## API quick tour
 
@@ -134,7 +134,7 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 ## Design decisions
 
 - **Money is `BIGINT` paise**, never floating point. Splits that do not divide evenly assign the remainder paise to the first members so shares always sum exactly.
-- **Stateless JWT.** Access token 15 minutes, refresh token 7 days. Each token carries a `type` claim, so a refresh token cannot be used as an access token or the other way round.
+- **Tokens.** Access token 15 minutes (kept in page memory only), refresh token 7 days (an httpOnly, Secure, SameSite=Lax cookie scoped to `/api/v1/auth`, so scripts cannot read it and it is only sent to the auth endpoints). The refresh and logout endpoints also require an `X-Requested-With` header as a second guard against cross-site requests. The page and the API share one address (Vercel forwards `/api` to Render; nginx and the Vite dev server do the same), so there is no cross-site cookie to be blocked by browsers like Safari. Each token carries a `type` claim, so a refresh token cannot be used as an access token or the other way round.
 - **Same error for unknown email and wrong password** on login, so the API does not reveal which emails have accounts.
 - **Login rate limiting (`LoginAttemptLimiter`)**: 5 failed logins for the same email within 15 minutes locks that email out for the rest of the window (HTTP 429 with a `Retry-After` header), even if the correct password is then entered; a successful login clears the count, and failures for unknown emails count too so lockouts don't reveal which emails exist. The counter lives in memory, which is right for one server; with several instances it would move to Redis or the database. Trade-off: someone can deliberately lock a known email out for 15 minutes. Limiting by IP as well would reduce that, but behind a proxy it needs trusted forwarded-IP handling.
 - **One error shape** for every failure: `{timestamp, status, code, message, fieldErrors?}`.
@@ -159,7 +159,7 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 ## Known gaps
 
 
-- The frontend keeps tokens in `localStorage`, which is simple but readable by any script on the page; httpOnly cookies would be stronger.
+- The short-lived access token is held in page memory, so a script injected into the page could still use it for up to 15 minutes. The long-lived refresh token is not readable by scripts (httpOnly cookie).
 - The app generates UPI links but cannot verify that a payment really happened, which is why the recipient has to confirm it.
 - Frontend tests cover the money helpers, the balance, settle-up and insights screens; there are no browser-level end-to-end tests in CI (those were run by hand).
 - Login rate limiting is per email and in memory (see above), so it resets when the server restarts or sleeps.

@@ -1,6 +1,7 @@
 package com.splitter.auth;
 
 import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -15,6 +16,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -43,7 +45,8 @@ class AuthIntegrationTest {
         mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.accessToken", notNullValue()))
-                .andExpect(jsonPath("$.refreshToken", notNullValue()))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(header().string("Set-Cookie", containsString("refresh_token=")))
                 .andExpect(jsonPath("$.user.email").value("asha@example.com"))
                 .andExpect(jsonPath("$.user.name").value("Asha"));
     }
@@ -144,12 +147,11 @@ class AuthIntegrationTest {
     @Test
     void refreshTokenIssuesNewTokensButCannotBeUsedAsAccessToken() throws Exception {
         MvcResult res = signup("Eli", "eli@example.com", "password123");
-        String body = res.getResponse().getContentAsString();
-        String access = JsonPath.read(body, "$.accessToken");
-        String refresh = JsonPath.read(body, "$.refreshToken");
+        String access = JsonPath.read(res.getResponse().getContentAsString(), "$.accessToken");
+        String refresh = cookieOf(res);
 
-        mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"" + refresh + "\"}"))
+        mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", refresh))
+                        .header("X-Requested-With", "splitter"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken", notNullValue()));
 
@@ -158,28 +160,60 @@ class AuthIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         // An access token must not work as a refresh token.
-        mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"refreshToken\":\"" + access + "\"}"))
+        org.junit.jupiter.api.Assertions.assertEquals(401, refresh(access).getResponse().getStatus());
+    }
+
+    @Test
+    void refreshCookieIsHttpOnlySecureAndScopedToTheAuthPath() throws Exception {
+        MvcResult res = signup("Wen", "wen@example.com", "password123");
+        String setCookie = res.getResponse().getHeader("Set-Cookie");
+        org.junit.jupiter.api.Assertions.assertNotNull(setCookie);
+        org.junit.jupiter.api.Assertions.assertTrue(setCookie.contains("HttpOnly"), setCookie);
+        org.junit.jupiter.api.Assertions.assertTrue(setCookie.contains("Secure"), setCookie);
+        org.junit.jupiter.api.Assertions.assertTrue(setCookie.contains("SameSite=Lax"), setCookie);
+        org.junit.jupiter.api.Assertions.assertTrue(setCookie.contains("Path=/api/v1/auth"), setCookie);
+    }
+
+    @Test
+    void refreshAndLogoutNeedTheRequestedWithHeader() throws Exception {
+        String token = cookieOf(signup("Xia", "xia@example.com", "password123"));
+        mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", token)))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/auth/logout").cookie(new Cookie("refresh_token", token)))
+                .andExpect(status().isForbidden());
+        // Nothing was used up by the refused calls.
+        org.junit.jupiter.api.Assertions.assertEquals(200, refresh(token).getResponse().getStatus());
+    }
+
+    @Test
+    void refreshWithoutACookieIsUnauthorized() throws Exception {
+        mvc.perform(post("/api/v1/auth/refresh").header("X-Requested-With", "splitter"))
                 .andExpect(status().isUnauthorized());
     }
 
-    private String refreshBody(String token) {
-        return "{\"refreshToken\":\"" + token + "\"}";
+    private String cookieOf(MvcResult result) {
+        Cookie c = result.getResponse().getCookie("refresh_token");
+        if (c == null) throw new AssertionError("No refresh_token cookie in the response");
+        return c.getValue();
+    }
+
+    private MvcResult logout(String token) throws Exception {
+        return mvc.perform(post("/api/v1/auth/logout").cookie(new Cookie("refresh_token", token))
+                .header("X-Requested-With", "splitter")).andReturn();
     }
 
     private MvcResult refresh(String token) throws Exception {
-        return mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
-                .content(refreshBody(token))).andReturn();
+        return mvc.perform(post("/api/v1/auth/refresh").cookie(new Cookie("refresh_token", token))
+                .header("X-Requested-With", "splitter")).andReturn();
     }
 
     @Test
     void refreshTokenCanOnlyBeUsedOnceAndGivesANewOne() throws Exception {
-        String first = JsonPath.read(signup("Rae", "rae@example.com", "password123").getResponse().getContentAsString(),
-                "$.refreshToken");
+        String first = cookieOf(signup("Rae", "rae@example.com", "password123"));
 
         MvcResult rotated = refresh(first);
         org.junit.jupiter.api.Assertions.assertEquals(200, rotated.getResponse().getStatus());
-        String second = JsonPath.read(rotated.getResponse().getContentAsString(), "$.refreshToken");
+        String second = cookieOf(rotated);
         org.junit.jupiter.api.Assertions.assertNotEquals(first, second);
 
         // The new token works.
@@ -188,9 +222,8 @@ class AuthIntegrationTest {
 
     @Test
     void usingATokenTwiceWithinSecondsIsRefusedButKeepsTheSession() throws Exception {
-        String first = JsonPath.read(signup("Sam", "sam@example.com", "password123").getResponse().getContentAsString(),
-                "$.refreshToken");
-        String second = JsonPath.read(refresh(first).getResponse().getContentAsString(), "$.refreshToken");
+        String first = cookieOf(signup("Sam", "sam@example.com", "password123"));
+        String second = cookieOf(refresh(first));
 
         // Used again straight away: treated as two tabs racing, refused but nobody is logged out.
         org.junit.jupiter.api.Assertions.assertEquals(401, refresh(first).getResponse().getStatus());
@@ -199,9 +232,8 @@ class AuthIntegrationTest {
 
     @Test
     void reusingAnOldRefreshTokenLaterEndsEverySession() throws Exception {
-        String first = JsonPath.read(signup("Vik", "vik@example.com", "password123").getResponse().getContentAsString(),
-                "$.refreshToken");
-        String second = JsonPath.read(refresh(first).getResponse().getContentAsString(), "$.refreshToken");
+        String first = cookieOf(signup("Vik", "vik@example.com", "password123"));
+        String second = cookieOf(refresh(first));
 
         // Pretend the first token was used a minute ago, so a new use looks like a stolen copy.
         String payload = new String(java.util.Base64.getUrlDecoder().decode(first.split("\\.")[1]),
@@ -219,14 +251,13 @@ class AuthIntegrationTest {
     @Test
     void logoutEndsThatSessionAndIsHarmlessToRepeat() throws Exception {
         MvcResult res = signup("Tia", "tia@example.com", "password123");
-        String refresh = JsonPath.read(res.getResponse().getContentAsString(), "$.refreshToken");
+        String refresh = cookieOf(res);
 
-        mvc.perform(post("/api/v1/auth/logout").contentType(MediaType.APPLICATION_JSON).content(refreshBody(refresh)))
-                .andExpect(status().isNoContent());
-        mvc.perform(post("/api/v1/auth/logout").contentType(MediaType.APPLICATION_JSON).content(refreshBody(refresh)))
-                .andExpect(status().isNoContent());
-        mvc.perform(post("/api/v1/auth/logout").contentType(MediaType.APPLICATION_JSON).content(refreshBody("garbage")))
-                .andExpect(status().isNoContent());
+        MvcResult out = logout(refresh);
+        org.junit.jupiter.api.Assertions.assertEquals(204, out.getResponse().getStatus());
+        org.junit.jupiter.api.Assertions.assertTrue(out.getResponse().getHeader("Set-Cookie").contains("Max-Age=0"));
+        org.junit.jupiter.api.Assertions.assertEquals(204, logout(refresh).getResponse().getStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(204, logout("garbage").getResponse().getStatus());
 
         org.junit.jupiter.api.Assertions.assertEquals(401, refresh(refresh).getResponse().getStatus());
     }
@@ -235,10 +266,10 @@ class AuthIntegrationTest {
     void logoutEverywhereEndsAllDevicesButNeedsASignIn() throws Exception {
         MvcResult phone = signup("Uma", "uma@example.com", "password123");
         String access = JsonPath.read(phone.getResponse().getContentAsString(), "$.accessToken");
-        String phoneRefresh = JsonPath.read(phone.getResponse().getContentAsString(), "$.refreshToken");
+        String phoneRefresh = cookieOf(phone);
         MvcResult laptop = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"uma@example.com\",\"password\":\"password123\"}")).andReturn();
-        String laptopRefresh = JsonPath.read(laptop.getResponse().getContentAsString(), "$.refreshToken");
+        String laptopRefresh = cookieOf(laptop);
 
         mvc.perform(post("/api/v1/users/me/logout-all")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/users/me/logout-all").header("Authorization", "Bearer " + access))

@@ -8,7 +8,6 @@ export interface User {
 
 export interface AuthResponse {
   accessToken: string;
-  refreshToken: string;
   expiresInSeconds: number;
   user: User;
 }

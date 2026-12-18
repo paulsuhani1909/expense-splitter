@@ -5,6 +5,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // In development the browser talks to this server and /api is passed on to the Spring Boot app,
+    // so the page and the API share one origin (needed for the httpOnly refresh cookie).
+    proxy: { '/api': 'http://localhost:8080' },
   },
   test: {
     environment: 'jsdom',

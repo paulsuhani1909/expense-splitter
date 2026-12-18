@@ -20,9 +20,11 @@ public final class AuthDtos {
     public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {
     }
 
-    public record RefreshRequest(@NotBlank String refreshToken) {
+    /** What the browser gets in the response body. The refresh token is deliberately not here: it travels in a cookie. */
+    public record AuthResponse(String accessToken, long expiresInSeconds, UserDto user) {
     }
 
-    public record AuthResponse(String accessToken, String refreshToken, long expiresInSeconds, UserDto user) {
+    /** Server-side result of signing in or refreshing: the body plus the refresh token for the cookie. */
+    public record Session(AuthResponse response, String refreshToken) {
     }
 }

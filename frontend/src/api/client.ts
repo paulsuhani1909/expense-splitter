@@ -1,15 +1,18 @@
 import { getTokens, setTokens } from './tokenStore';
 import type { ApiErrorBody, AuthResponse } from './types';
 
-const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1';
+const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
-/** Tells the server to end this session. Best effort: the person is logged out here either way. */
-export async function endSessionOnServer(refreshToken: string): Promise<void> {
+// Sent on the cookie endpoints. A page on another site cannot add this header to a form post.
+const COOKIE_ENDPOINT_HEADERS = { 'Content-Type': 'application/json', 'X-Requested-With': 'splitter' };
+
+/** Tells the server to end this session and clear the cookie. Best effort: the person is logged out here either way. */
+export async function endSessionOnServer(): Promise<void> {
   try {
     await fetch(`${BASE_URL}/auth/logout`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
+      headers: COOKIE_ENDPOINT_HEADERS,
+      credentials: 'same-origin',
     });
   } catch {
     // Offline or the server is asleep: nothing more to do.
@@ -33,23 +36,25 @@ export class ApiError extends Error {
 // wait on this same promise instead of each firing their own refresh call.
 let refreshInFlight: Promise<boolean> | null = null;
 
-async function refreshAccessToken(): Promise<boolean> {
-  const tokens = getTokens();
-  if (!tokens) return false;
+/**
+ * Trades the refresh cookie for a new access token. Used on page load and when an access token expires.
+ * The cookie is sent by the browser; this code never sees it.
+ */
+export async function refreshAccessToken(): Promise<boolean> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
         const res = await fetch(`${BASE_URL}/auth/refresh`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+          headers: COOKIE_ENDPOINT_HEADERS,
+          credentials: 'same-origin',
         });
         if (!res.ok) {
           setTokens(null);
           return false;
         }
         const data = (await res.json()) as AuthResponse;
-        setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        setTokens({ accessToken: data.accessToken });
         return true;
       } catch {
         return false;

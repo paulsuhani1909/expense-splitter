@@ -28,7 +28,7 @@ export function useSignup() {
   return useMutation({
     mutationFn: (body: { name: string; email: string; password: string }) =>
       apiFetch<AuthResponse>('/auth/signup', { method: 'POST', body }),
-    onSuccess: (data) => setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken }),
+    onSuccess: (data) => setTokens({ accessToken: data.accessToken }),
   });
 }
 
@@ -36,7 +36,7 @@ export function useLogin() {
   return useMutation({
     mutationFn: (body: { email: string; password: string }) =>
       apiFetch<AuthResponse>('/auth/login', { method: 'POST', body }),
-    onSuccess: (data) => setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken }),
+    onSuccess: (data) => setTokens({ accessToken: data.accessToken }),
   });
 }
 

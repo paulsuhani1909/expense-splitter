@@ -1,8 +1,8 @@
 package com.splitter.auth;
 
 import com.splitter.auth.AuthDtos.AuthResponse;
+import com.splitter.auth.AuthDtos.Session;
 import com.splitter.auth.AuthDtos.LoginRequest;
-import com.splitter.auth.AuthDtos.RefreshRequest;
 import com.splitter.auth.AuthDtos.SignupRequest;
 import com.splitter.common.ConflictException;
 import com.splitter.common.TooManyRequestsException;
@@ -35,7 +35,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse signup(SignupRequest req) {
+    public Session signup(SignupRequest req) {
         String email = normalize(req.email());
         if (users.existsByEmail(email)) {
             throw new ConflictException("An account with this email already exists");
@@ -45,7 +45,7 @@ public class AuthService {
     }
 
     // Not @Transactional: failed attempts are counted in memory and must not depend on a transaction.
-    public AuthResponse login(LoginRequest req) {
+    public Session login(LoginRequest req) {
         String email = normalize(req.email());
 
         long wait = limiter.secondsUntilAllowed(email);
@@ -72,17 +72,22 @@ public class AuthService {
     }
 
     // Not @Transactional: the token service commits its own changes, including "revoke everything" on reuse.
-    public AuthResponse refresh(RefreshRequest req) {
-        RefreshTokenService.Rotation rotation = refreshTokens.rotate(req.refreshToken());
+    public Session refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new UnauthorizedException("Invalid or expired refresh token");
+        }
+        RefreshTokenService.Rotation rotation = refreshTokens.rotate(refreshToken);
         User user = users.findById(rotation.userId())
                 .orElseThrow(() -> new UnauthorizedException("Invalid or expired refresh token"));
-        return new AuthResponse(jwt.accessToken(user.getId()), rotation.newRefreshToken(),
-                jwt.accessTtlSeconds(), UserDto.from(user));
+        return new Session(new AuthResponse(jwt.accessToken(user.getId()), jwt.accessTtlSeconds(), UserDto.from(user)),
+                rotation.newRefreshToken());
     }
 
     /** Ends this session only. Always succeeds, so the app can log out even with a stale token. */
     public void logout(String refreshToken) {
-        refreshTokens.revoke(refreshToken);
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            refreshTokens.revoke(refreshToken);
+        }
     }
 
     /** Ends every session of the user. Access tokens already issued still work until they expire (15 minutes). */
@@ -90,9 +95,9 @@ public class AuthService {
         refreshTokens.revokeAll(userId);
     }
 
-    private AuthResponse tokensFor(User user) {
-        return new AuthResponse(jwt.accessToken(user.getId()), refreshTokens.issue(user.getId()),
-                jwt.accessTtlSeconds(), UserDto.from(user));
+    private Session tokensFor(User user) {
+        AuthResponse body = new AuthResponse(jwt.accessToken(user.getId()), jwt.accessTtlSeconds(), UserDto.from(user));
+        return new Session(body, refreshTokens.issue(user.getId()));
     }
 
     private static String normalize(String email) {

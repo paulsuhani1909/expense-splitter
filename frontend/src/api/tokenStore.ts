@@ -1,29 +1,42 @@
+// The access token lives only in memory, so a script cannot read it back from storage.
+// The long-lived refresh token is an httpOnly cookie the browser keeps and JavaScript cannot see.
+// All we store is a harmless "signed in before" hint, so a visitor who never logged in does not trigger a refresh.
+
 export interface Tokens {
   accessToken: string;
-  refreshToken: string;
 }
 
-const STORAGE_KEY = 'splitter.tokens';
+const HINT_KEY = 'splitter.session';
+const OLD_TOKEN_KEY = 'splitter.tokens';
 
-let tokens: Tokens | null = load();
+let tokens: Tokens | null = null;
 const listeners = new Set<() => void>();
 
-function load(): Tokens | null {
+function removeOldStoredTokens() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Tokens) : null;
+    // Earlier versions kept both tokens here; remove them so nothing sensitive is left behind.
+    localStorage.removeItem(OLD_TOKEN_KEY);
   } catch {
-    // Private browsing / blocked storage: fall back to no persisted session.
-    return null;
+    // Storage blocked: nothing to clean up.
+  }
+}
+removeOldStoredTokens();
+
+function writeHint(on: boolean) {
+  try {
+    if (on) localStorage.setItem(HINT_KEY, '1');
+    else localStorage.removeItem(HINT_KEY);
+  } catch {
+    // Ignore: the person just has to log in again after closing the tab.
   }
 }
 
-function persist(value: Tokens | null) {
+/** True if this browser has signed in before, so a refresh cookie may exist. */
+export function hasSessionHint(): boolean {
   try {
-    if (value) localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-    else localStorage.removeItem(STORAGE_KEY);
+    return localStorage.getItem(HINT_KEY) === '1';
   } catch {
-    // Ignore: the session just won't survive a refresh in this browser.
+    return false;
   }
 }
 
@@ -33,7 +46,7 @@ export function getTokens(): Tokens | null {
 
 export function setTokens(value: Tokens | null) {
   tokens = value;
-  persist(value);
+  writeHint(value !== null);
   listeners.forEach((l) => l());
 }
 
