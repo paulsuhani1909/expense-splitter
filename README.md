@@ -8,7 +8,7 @@ with a tap-to-pay UPI link.
 
 **Live demo:** https://expense-splitter-delta-rosy.vercel.app
 
-The API runs on Render's free plan, so it sleeps when idle. If the first request is slow or fails, wait about a minute and refresh.
+The API runs on Render's free plan, so it sleeps when idle. After a quiet spell the first request can take two to three minutes while Spring Boot starts. If it is slow or fails, wait a little and refresh.
 
 <p>
   <img src="docs/screenshots/expenses.png" width="190" alt="Group page with balance banner and expenses">
@@ -79,11 +79,11 @@ mvn spring-boot:run             # API on http://localhost:8080
 
 cd frontend
 npm install
-npm run dev                     # UI on http://localhost:5173
+npm run dev                     # UI on http://localhost:5173 (Vite forwards /api to the API)
 ```
 
-**Tests:** `mvn test` runs the backend suite (85 tests, in-memory H2, no Docker needed).
-`cd frontend && npm test` runs the frontend suite (39 tests, Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
+**Tests:** `mvn test` runs the backend suite (in-memory H2, no Docker needed).
+`cd frontend && npm test` runs the frontend suite (Vitest + Testing Library), and `npm run build` type-checks and builds it. CI runs all of these on every push.
 
 Environment variables (all have local defaults): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32+ characters),
 `CORS_ALLOWED_ORIGINS` (comma-separated origins allowed to call the API from a browser), `COOKIE_SECURE` (default `true`; set `false` only when testing over plain http), `PORT`.
@@ -164,7 +164,7 @@ curl -s localhost:8080/api/v1/settlements/<settlementId>/upi-link -H "Authorizat
 - Frontend tests cover the money helpers, the balance, settle-up and insights screens; there are no browser-level end-to-end tests in CI (those were run by hand).
 - Login rate limiting is per email and in memory (see above), so it resets when the server restarts or sleeps.
 - `npm audit` still reports two issues in Vitest's test runner (a dev-only tool that is never shipped to users); fixing them means a major Vitest upgrade that currently breaks `npm install` on npm 10, so it is left for later.
-- Email only reaches real inboxes once a `RESEND_API_KEY` is set. Resend's free plan allows 100 emails a day and 3,000 a month, and sending to people other than yourself needs a domain you have verified with them.
+- Email only reaches real inboxes once a `RESEND_API_KEY` is set (Gmail or other SMTP is not an option on Render's free plan, which blocks outbound SMTP ports; a provider's HTTPS API is needed). Resend's free plan allows 100 emails a day and 3,000 a month, and sending to people other than yourself needs a domain you have verified with them.
 - Receipts live in the database, so a lot of large receipts would grow it quickly on a free-tier database.
 
 ## License
