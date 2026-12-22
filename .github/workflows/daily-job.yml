@@ -12,7 +12,7 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Call the daily job endpoint
         env:
@@ -23,17 +23,33 @@ jobs:
             echo "JOB_TOKEN secret is not set. Add it in the repository settings under Secrets and variables > Actions."
             exit 1
           fi
-          URL="${API_URL:-https://expense-splitter-2q19.onrender.com}/api/v1/internal/jobs/daily"
-          # A sleeping free server can take three minutes or more to wake (Spring Boot needs about 140 seconds to start
-          # on the free plan), so keep trying for roughly ten minutes.
-          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          BASE="${API_URL:-https://expense-splitter-2q19.onrender.com}"
+
+          # Step 1: wake the server with an ordinary GET. A POST to a sleeping free Render service can get
+          # an immediate 502 without ever starting it. Startup takes about 2.5 minutes, so wait up to 10.
+          awake=no
+          deadline=$((SECONDS + 600))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            code=$(curl -sS -o response.txt -w '%{http_code}' --max-time 200 "$BASE/v3/api-docs") || code=000
+            echo "Wake-up: HTTP $code after ${SECONDS}s"
+            # Check the body too: a hosting "please wait" page can also answer 200.
+            if [ "$code" = "200" ] && grep -q '"openapi"' response.txt; then awake=yes; break; fi
+            sleep 15
+          done
+          if [ "$awake" != "yes" ]; then
+            echo "The server did not wake up within 10 minutes. Check the logs on Render."
+            exit 1
+          fi
+
+          # Step 2: run the job. Safe to repeat: the server never adds a bill or sends a reminder twice.
+          for attempt in 1 2 3; do
             echo "Attempt $attempt"
-            code=$(curl -sS -o response.txt -w '%{http_code}' --max-time 90 -X POST -H "X-Job-Token: $JOB_TOKEN" "$URL" || echo 000)
+            code=$(curl -sS -o response.txt -w '%{http_code}' --max-time 150 -X POST -H "X-Job-Token: $JOB_TOKEN" "$BASE/api/v1/internal/jobs/daily") || code=000
             echo "HTTP $code"
-            cat response.txt 2>/dev/null; echo
+            head -c 300 response.txt 2>/dev/null; echo
             if [ "$code" = "200" ]; then exit 0; fi
             # 401/404 mean a wrong or missing token on the server: retrying will not help.
             if [ "$code" = "401" ] || [ "$code" = "404" ]; then exit 1; fi
-            sleep 30
+            sleep 20
           done
           exit 1
