@@ -5,12 +5,15 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
 import App from './App';
 import './styles.css';
+import { wakeServer } from './api/wake';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false },
   },
 });
+
+wakeServer();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

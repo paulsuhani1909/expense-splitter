@@ -73,6 +73,14 @@ describe('restoring a session from the refresh cookie', () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain('new-access');
   });
 
+  it('keeps the session when the server is only asleep', async () => {
+    localStorage.setItem('splitter.session', '1');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>502</html>', { status: 502 })));
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Login page')).toBeInTheDocument(), { timeout: 3000 });
+    expect(localStorage.getItem('splitter.session')).toBe('1');
+  });
+
   it('sends the person to login when the cookie is no longer valid', async () => {
     localStorage.setItem('splitter.session', '1');
     vi.stubGlobal('fetch', vi.fn(async () => json({ message: 'expired' }, 401)));

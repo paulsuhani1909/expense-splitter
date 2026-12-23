@@ -19,6 +19,9 @@ export async function endSessionOnServer(): Promise<void> {
   }
 }
 
+export const WAKING_MESSAGE =
+  'The server is waking up after a quiet spell. This can take up to 3 minutes. Please wait a little and try again.';
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -50,7 +53,8 @@ export async function refreshAccessToken(): Promise<boolean> {
           credentials: 'same-origin',
         });
         if (!res.ok) {
-          setTokens(null);
+          // Only a real "no" ends the session. A sleeping server (502, 503...) must not log anyone out.
+          if (res.status === 401 || res.status === 403) setTokens(null);
           return false;
         }
         const data = (await res.json()) as AuthResponse;
@@ -89,7 +93,18 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
   else if (isForm) body = options.body as FormData;
   else body = JSON.stringify(options.body);
 
-  const res = await fetch(`${BASE_URL}${path}`, { method: options.method ?? 'GET', headers, body });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { method: options.method ?? 'GET', headers, body });
+  } catch {
+    // The browser gives up with a bare "Load failed" when the server takes too long to answer.
+    throw new ApiError({
+      timestamp: new Date().toISOString(),
+      status: 0,
+      code: 'UNREACHABLE',
+      message: `Could not reach the server. ${WAKING_MESSAGE}`,
+    });
+  }
 
   if (res.status === 401 && tokens && !options._retried) {
     const refreshed = await refreshAccessToken();
@@ -113,7 +128,7 @@ async function failure(res: Response): Promise<ApiError> {
       timestamp: new Date().toISOString(),
       status: res.status,
       code: 'UNKNOWN',
-      message: 'Something went wrong',
+      message: [502, 503, 504].includes(res.status) ? WAKING_MESSAGE : 'Something went wrong',
     },
   );
 }
